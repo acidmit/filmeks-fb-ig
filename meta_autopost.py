@@ -2,18 +2,24 @@ import os
 import re
 import json
 import time
+import base64
+from io import BytesIO
 import requests
 from bs4 import BeautifulSoup
+from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont
 
 SITE_BASE = "https://filmeks." + "ru"
 BLOG_MAP_URL = f"{SITE_BASE}/karta-bloga/"
 WP_API_POSTS = f"{SITE_BASE}/wp-json/wp/v2/posts"
 SOURCE_CHANNEL = "filmeks"
 STATE_FILE = "meta_state.json"
+IG_COVER_FILE = "ig_cover.jpg"
 
 FB_PAGE_ID = os.environ["FB_PAGE_ID"].strip()
 IG_USER_ID = os.environ["IG_USER_ID"].strip()
 META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"].strip()
+GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "").strip()
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 
 GRAPH_BASE = "https://graph." + "facebook.com"
 TG_WEB_BASE = "https://t." + "me/s/" + SOURCE_CHANNEL
@@ -255,6 +261,123 @@ def get_article_details(url):
     full_text = "\n\n".join(paragraphs)[:4000]
     return image_url, full_text, paragraphs, wp_tags
 
+def load_font(size, bold=True):
+    font_paths = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    ]
+    for path in font_paths:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+def build_instagram_card_and_upload(image_url, cat_name):
+    """Генерирует вертикальную карточку 1080x1350 (4:5), заливает на GitHub и возвращает прямую ссылку."""
+    if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
+        return image_url
+
+    try:
+        img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
+        if not img_resp.ok:
+            return image_url
+
+        src_img = Image.open(BytesIO(img_resp.content)).convert("RGB")
+        target_w, target_h = 1080, 1350
+
+        # 1. Размытый затемненный фон 1080x1350
+        src_ratio = src_img.width / src_img.height
+        target_ratio = target_w / target_h
+        if src_ratio > target_ratio:
+            bg_h = target_h
+            bg_w = int(target_h * src_ratio)
+        else:
+            bg_w = target_w
+            bg_h = int(target_w / src_ratio)
+
+        bg = src_img.resize((bg_w, bg_h), Image.Resampling.LANCZOS)
+        left = (bg_w - target_w) // 2
+        top = (bg_h - target_h) // 2
+        bg = bg.crop((left, top, left + target_w, top + target_h))
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=35))
+        bg = ImageEnhance.Brightness(bg).enhance(0.45)
+
+        # 2. Основной четкий кадр по центру с отступами по бокам
+        fg_max_w = 960
+        fg_max_h = 840
+        scale = min(fg_max_w / src_img.width, fg_max_h / src_img.height)
+        fg_w = int(src_img.width * scale)
+        fg_h = int(src_img.height * scale)
+        fg = src_img.resize((fg_w, fg_h), Image.Resampling.LANCZOS)
+
+        # Тонкая светлая рамка вокруг кадра
+        border = 4
+        framed_fg = Image.new("RGB", (fg_w + border * 2, fg_h + border * 2), (255, 255, 255))
+        framed_fg.paste(fg, (border, border))
+
+        fg_x = (target_w - framed_fg.width) // 2
+        fg_y = (target_h - framed_fg.height) // 2
+        bg.paste(framed_fg, (fg_x, fg_y))
+
+        draw = ImageDraw.Draw(bg)
+
+        # 3. Верхняя надпись: FILMEKS
+        brand_text = "FILMEKS"
+        brand_font = load_font(44, bold=True)
+        bbox_top = draw.textbbox((0, 0), brand_text, font=brand_font)
+        tw_top = bbox_top[2] - bbox_top[0]
+        th_top = bbox_top[3] - bbox_top[1]
+        top_y = max(65, (fg_y - th_top) // 2)
+        draw.text(((target_w - tw_top) // 2, top_y), brand_text, font=brand_font, fill=(255, 255, 255))
+
+        # 4. Нижняя надпись: НАЗВАНИЕ РУБРИКИ
+        cat_label = cat_name.upper().strip()
+        cat_font_size = 42 if len(cat_label) <= 24 else 34
+        cat_font = load_font(cat_font_size, bold=True)
+        bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
+        tw_bot = bbox_bot[2] - bbox_bot[0]
+        th_bot = bbox_bot[3] - bbox_bot[1]
+        bottom_space_start = fg_y + framed_fg.height
+        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2
+        draw.text(((target_w - tw_bot) // 2, bot_y), cat_label, font=cat_font, fill=(245, 245, 245))
+
+        bg.save(IG_COVER_FILE, "JPEG", quality=92)
+
+        # 5. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
+        with open(IG_COVER_FILE, "rb") as f:
+            b64_content = base64.b64encode(f.read()).decode("utf-8")
+
+        gh_api_url = f"https://github.com{GITHUB_REPOSITORY}/contents/{IG_COVER_FILE}"
+        gh_headers = {
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "Accept": "application/vnd.github+json"
+        }
+
+        sha = None
+        get_res = requests.get(gh_api_url, headers=gh_headers, timeout=15)
+        if get_res.ok:
+            sha = get_res.json().get("sha")
+
+        put_payload = {
+            "message": "Update Instagram vertical cover",
+            "content": b64_content,
+            "branch": "main"
+        }
+        if sha:
+            put_payload["sha"] = sha
+
+        put_res = requests.put(gh_api_url, headers=gh_headers, json=put_payload, timeout=25)
+        if put_res.ok:
+            time.sleep(3)
+            raw_url = f"https://githubusercontent.com{GITHUB_REPOSITORY}/main/{IG_COVER_FILE}?v={int(time.time())}"
+            print(f"Вертикальная обложка для Instagram загружена: {raw_url}", flush=True)
+            return raw_url
+
+        print(f"Не удалось загрузить обложку в GitHub ({put_res.status_code}), используем оригинал.", flush=True)
+        return image_url
+    except Exception as e:
+        print(f"Ошибка генерации карточки Instagram ({e}), используем оригинал.", flush=True)
+        return image_url
+
 def strip_html_and_links(text):
     no_html = re.sub(r"<[^>]+>", "", text)
     no_md = re.sub(r"\*\*(.*?)\*\*", r"\1", no_html)
@@ -493,8 +616,12 @@ def main():
         article["title"], article["url"], full_text, paragraphs, selected_cat, saved_posts, wp_tags
     )
 
+    # В Facebook отправляем оригинальную обложку 16:9
     publish_to_facebook(post_text, image_url)
-    publish_to_instagram(post_text, image_url)
+
+    # Для Instagram собираем вертикальную карточку 4:5 (1080x1350) и заливаем на GitHub
+    ig_image_url = build_instagram_card_and_upload(image_url, selected_cat)
+    publish_to_instagram(post_text, ig_image_url)
 
     used_categories.append(selected_cat)
     posted_by_cat.setdefault(selected_cat, []).append(article["url"])
