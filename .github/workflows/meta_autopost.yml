@@ -52,9 +52,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
-          git pull --rebase || true
-          git add meta_state.json ig_cover.jpg || true
-          git diff --staged --quiet || git commit -m "Update Meta state and IG cover"
+          git checkout -- ig_cover.jpg || true
+          git add meta_state.json
+          git diff --staged --quiet || git commit -m "Update Meta state"
+          git pull --rebase
           git push
 
       - name: Schedule next post in 60 minutes
