@@ -1,13 +1,18 @@
 {
   "used_categories": [
-    "Авторское и экспериментальное кино"
+    "Авторское и экспериментальное кино",
+    "Актёры и актрисы"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
       "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda"
+    ],
+    "Актёры и актрисы": [
+      "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej"
     ]
   },
   "global_posted": [
+    "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
     "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda"
   ],
   "saved_posts": {
