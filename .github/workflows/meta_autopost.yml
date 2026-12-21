@@ -1,0 +1,60 @@
+name: Filmeks Meta Autopost (FB & IG)
+
+on:
+  workflow_dispatch:
+    inputs:
+      delay_seconds:
+        description: 'Пауза перед запуском (в секундах)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - name: Wait for relay timer
+        run: |
+          DELAY="${{ github.event.inputs.delay_seconds || '0' }}"
+          if [ "$DELAY" -gt 0 ]; then
+            echo "Ожидание $DELAY секунд перед следующей публикацией..."
+            sleep "$DELAY"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Meta autopost script
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: python meta_autopost.py
+
+      - name: Commit updated state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@github.com"
+          git add meta_state.json
+          git diff --staged --quiet || git commit -m "Update Meta state"
+          git push
+
+      - name: Schedule next post in 60 minutes
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run meta_autopost.yml -f delay_seconds=3600
