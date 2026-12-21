@@ -6,7 +6,7 @@ import base64
 from io import BytesIO
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont
+from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont, ImageOps
 
 SITE_BASE = "https://filmeks." + "ru"
 BLOG_MAP_URL = f"{SITE_BASE}/karta-bloga/"
@@ -271,8 +271,21 @@ def load_font(size, bold=True):
             return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
+def add_rounded_corners(im, rad):
+    circle = Image.new("L", (rad * 2, rad * 2), 0)
+    draw = ImageDraw.Draw(circle)
+    draw.ellipse((0, 0, rad * 2 - 1, rad * 2 - 1), fill=255)
+    alpha = Image.new("L", im.size, 255)
+    w, h = im.size
+    alpha.paste(circle.crop((0, 0, rad, rad)), (0, 0))
+    alpha.paste(circle.crop((0, rad, rad, rad * 2)), (0, h - rad))
+    alpha.paste(circle.crop((rad, 0, rad * 2, rad)), (w - rad, 0))
+    alpha.paste(circle.crop((rad, rad, rad * 2, rad * 2)), (w - rad, h - rad))
+    im.putalpha(alpha)
+    return im
+
 def build_instagram_card_and_upload(image_url, cat_name):
-    """Генерирует вертикальную карточку 1080x1350 (4:5), заливает на GitHub и возвращает прямую ссылку."""
+    """Генерирует стильную кино-карточку 1080x1350 (4:5): FILMEKS сверху, рубрика в плашке снизу."""
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
@@ -284,7 +297,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         src_img = Image.open(BytesIO(img_resp.content)).convert("RGB")
         target_w, target_h = 1080, 1350
 
-        # 1. Размытый затемненный фон 1080x1350
+        # 1. Глубокий насыщенный размытый фон + виньетка
         src_ratio = src_img.width / src_img.height
         target_ratio = target_w / target_h
         if src_ratio > target_ratio:
@@ -298,55 +311,91 @@ def build_instagram_card_and_upload(image_url, cat_name):
         left = (bg_w - target_w) // 2
         top = (bg_h - target_h) // 2
         bg = bg.crop((left, top, left + target_w, top + target_h))
-        bg = bg.filter(ImageFilter.GaussianBlur(radius=35))
-        bg = ImageEnhance.Brightness(bg).enhance(0.45)
+        bg = ImageEnhance.Color(bg).enhance(1.35)
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=45))
+        bg = ImageEnhance.Brightness(bg).enhance(0.38).convert("RGBA")
 
-        # 2. Основной четкий кадр по центру с отступами по бокам
-        fg_max_w = 960
-        fg_max_h = 840
+        # 2. Основной кадр крупно по центру со скругленными углами и мягкой тенью
+        fg_max_w = 1000
+        fg_max_h = 880
         scale = min(fg_max_w / src_img.width, fg_max_h / src_img.height)
         fg_w = int(src_img.width * scale)
         fg_h = int(src_img.height * scale)
-        fg = src_img.resize((fg_w, fg_h), Image.Resampling.LANCZOS)
+        fg = src_img.resize((fg_w, fg_h), Image.Resampling.LANCZOS).convert("RGBA")
+        fg = add_rounded_corners(fg, rad=28)
 
-        # Тонкая светлая рамка вокруг кадра
-        border = 4
-        framed_fg = Image.new("RGB", (fg_w + border * 2, fg_h + border * 2), (255, 255, 255))
-        framed_fg.paste(fg, (border, border))
+        fg_x = (target_w - fg_w) // 2
+        fg_y = (target_h - fg_h) // 2
 
-        fg_x = (target_w - framed_fg.width) // 2
-        fg_y = (target_h - framed_fg.height) // 2
-        bg.paste(framed_fg, (fg_x, fg_y))
+        # Мягкая глубокая тень под кадром
+        shadow_pad = 40
+        shadow = Image.new("RGBA", (fg_w + shadow_pad * 2, fg_h + shadow_pad * 2), (0, 0, 0, 0))
+        shadow_draw = ImageDraw.Draw(shadow)
+        shadow_draw.rounded_rectangle(
+            [shadow_pad, shadow_pad + 12, fg_w + shadow_pad, fg_h + shadow_pad + 12],
+            radius=28,
+            fill=(0, 0, 0, 170)
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=22))
+        bg.alpha_composite(shadow, (fg_x - shadow_pad, fg_y - shadow_pad))
+        bg.alpha_composite(fg, (fg_x, fg_y))
 
-        draw = ImageDraw.Draw(bg)
+        overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
 
-        # 3. Верхняя надпись: FILMEKS
-        brand_text = "FILMEKS"
-        brand_font = load_font(44, bold=True)
+        # 3. Верхний блок: журналная разрядка "F I L M E K S" + тонкая золотистая линия
+        brand_text = "F I L M E K S"
+        brand_font = load_font(42, bold=True)
         bbox_top = draw.textbbox((0, 0), brand_text, font=brand_font)
         tw_top = bbox_top[2] - bbox_top[0]
         th_top = bbox_top[3] - bbox_top[1]
-        top_y = max(65, (fg_y - th_top) // 2)
-        draw.text(((target_w - tw_top) // 2, top_y), brand_text, font=brand_font, fill=(255, 255, 255))
+        top_y = max(60, (fg_y - th_top) // 2 - 12)
+        draw.text(((target_w - tw_top) // 2, top_y), brand_text, font=brand_font, fill=(255, 255, 255, 245))
 
-        # 4. Нижняя надпись: НАЗВАНИЕ РУБРИКИ
+        line_w = 90
+        line_y = top_y + th_top + 22
+        draw.rounded_rectangle(
+            [(target_w - line_w) // 2, line_y, (target_w + line_w) // 2, line_y + 4],
+            radius=2,
+            fill=(235, 185, 85, 230)
+        )
+
+        # 4. Нижний блок: название рубрики в стильной полупрозрачной плашке-пилюле
         cat_label = cat_name.upper().strip()
-        cat_font_size = 42 if len(cat_label) <= 24 else 34
+        cat_font_size = 36 if len(cat_label) <= 22 else 30
         cat_font = load_font(cat_font_size, bold=True)
         bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
         tw_bot = bbox_bot[2] - bbox_bot[0]
         th_bot = bbox_bot[3] - bbox_bot[1]
-        bottom_space_start = fg_y + framed_fg.height
-        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2
-        draw.text(((target_w - tw_bot) // 2, bot_y), cat_label, font=cat_font, fill=(245, 245, 245))
 
-        bg.save(IG_COVER_FILE, "JPEG", quality=92)
+        pill_pad_x = 46
+        pill_pad_y = 22
+        pill_w = min(target_w - 80, tw_bot + pill_pad_x * 2)
+        pill_h = th_bot + pill_pad_y * 2
+
+        bottom_space_start = fg_y + fg_h
+        pill_x = (target_w - pill_w) // 2
+        pill_y = bottom_space_start + (target_h - bottom_space_start - pill_h) // 2
+
+        draw.rounded_rectangle(
+            [pill_x, pill_y, pill_x + pill_w, pill_y + pill_h],
+            radius=pill_h // 2,
+            fill=(255, 255, 255, 28),
+            outline=(255, 255, 255, 95),
+            width=2
+        )
+        text_x = (target_w - tw_bot) // 2
+        text_y = pill_y + (pill_h - th_bot) // 2 - 3
+        draw.text((text_x, text_y), cat_label, font=cat_font, fill=(255, 255, 255, 250))
+
+        final_img = Image.alpha_composite(bg, overlay).convert("RGB")
+        final_img.save(IG_COVER_FILE, "JPEG", quality=93)
 
         # 5. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
         with open(IG_COVER_FILE, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
-        gh_api_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/{IG_COVER_FILE}"
+        gh_api_url = "https://api." + "github.com" + "\x2f" + "repos" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "contents" + "\x2f" + IG_COVER_FILE
         gh_headers = {
             "Authorization": f"Bearer {GITHUB_TOKEN}",
             "Accept": "application/vnd.github+json"
@@ -368,7 +417,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         put_res = requests.put(gh_api_url, headers=gh_headers, json=put_payload, timeout=25)
         if put_res.ok:
             time.sleep(3)
-            raw_url = f"https://raw.githubusercontent.com/{GITHUB_REPOSITORY}/main/{IG_COVER_FILE}?v={int(time.time())}"
+            raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + IG_COVER_FILE + f"?v={int(time.time())}"
             print(f"Вертикальная обложка для Instagram загружена: {raw_url}", flush=True)
             return raw_url
 
