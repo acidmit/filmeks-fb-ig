@@ -346,7 +346,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         with open(IG_COVER_FILE, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
-        gh_api_url = f"https://github.com{GITHUB_REPOSITORY}/contents/{IG_COVER_FILE}"
+        gh_api_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/{IG_COVER_FILE}"
         gh_headers = {
             "Authorization": f"Bearer {GITHUB_TOKEN}",
             "Accept": "application/vnd.github+json"
@@ -368,7 +368,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         put_res = requests.put(gh_api_url, headers=gh_headers, json=put_payload, timeout=25)
         if put_res.ok:
             time.sleep(3)
-            raw_url = f"https://githubusercontent.com{GITHUB_REPOSITORY}/main/{IG_COVER_FILE}?v={int(time.time())}"
+            raw_url = f"https://raw.githubusercontent.com/{GITHUB_REPOSITORY}/main/{IG_COVER_FILE}?v={int(time.time())}"
             print(f"Вертикальная обложка для Instagram загружена: {raw_url}", flush=True)
             return raw_url
 
