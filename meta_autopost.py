@@ -279,43 +279,30 @@ def get_article_details(url):
     full_text = "\n\n".join(paragraphs)[:4000]
     return image_url, full_text, paragraphs, wp_tags
 
-def load_font(size, bold=True):
+def load_serif_font(size, bold=True):
     font_paths = [
-        "/usr/share/fonts/truetype/montserrat/Montserrat-Black.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Medium.ttf",
-        "/usr/share/fonts/truetype/montserrat/Montserrat-ExtraBold.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
-        "/usr/share/fonts/truetype/montserrat/Montserrat-Bold.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSerif-Bold.otf" if bold else "/usr/share/fonts/opentype/noto/NotoSerif-Regular.otf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
     ]
     for path in font_paths:
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
-def add_rounded_corners(im, rad):
-    circle = Image.new("L", (rad * 2, rad * 2), 0)
-    draw = ImageDraw.Draw(circle)
-    draw.ellipse((0, 0, rad * 2 - 1, rad * 2 - 1), fill=255)
-    alpha = Image.new("L", im.size, 255)
-    w, h = im.size
-    alpha.paste(circle.crop((0, 0, rad, rad)), (0, 0))
-    alpha.paste(circle.crop((0, rad, rad, rad * 2)), (0, h - rad))
-    alpha.paste(circle.crop((rad, 0, rad * 2, rad)), (w - rad, 0))
-    alpha.paste(circle.crop((rad, rad, rad * 2, rad * 2)), (w - rad, h - rad))
-    im.putalpha(alpha)
-    return im
-
-def draw_tracked_text(draw, pos, text, font, fill, tracking=14, shadow=True):
-    """Рисует текст с ручным межбуквенным интервалом (трекингом) и мягкой тенью."""
+def draw_tracked_text(draw, pos, text, font, fill, tracking=10, shadow=True):
+    """Рисует текст с аккуратным межбуквенным интервалом и мягкой тенью."""
     x, y = pos
     for ch in text:
         if shadow:
-            draw.text((x + 3, y + 4), ch, font=font, fill=(0, 0, 0, 175))
+            draw.text((x + 3, y + 4), ch, font=font, fill=(0, 0, 0, 185))
         draw.text((x, y), ch, font=font, fill=fill)
         bbox = draw.textbbox((0, 0), ch, font=font)
         ch_w = bbox[2] - bbox[0]
         x += ch_w + tracking
 
-def get_tracked_text_size(draw, text, font, tracking=14):
+def get_tracked_text_size(draw, text, font, tracking=10):
     total_w = 0
     max_h = 0
     for i, ch in enumerate(text):
@@ -324,17 +311,17 @@ def get_tracked_text_size(draw, text, font, tracking=14):
         max_h = max(max_h, bbox[3] - bbox[1])
     return total_w, max_h
 
-def fit_tracked_font(draw, text, max_width, start_size=76, min_size=40, tracking=6):
-    """Подбирает максимально крупный размер шрифта с трекингом под ширину карточки."""
+def fit_serif_font(draw, text, max_width, start_size=84, min_size=44, bold=False):
+    """Подбирает максимально крупный размер журнальной антиквы под ширину карточки."""
     for size in range(start_size, min_size - 2, -2):
-        font = load_font(size, bold=True)
-        tw, _ = get_tracked_text_size(draw, text, font, tracking=tracking)
-        if tw <= max_width:
+        font = load_serif_font(size, bold=bold)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
             return font
-    return load_font(min_size, bold=True)
+    return load_serif_font(min_size, bold=bold)
 
 def build_instagram_card_and_upload(image_url, cat_name):
-    """Генерирует минималистичную журнальную карточку 1080x1350 (4:5) со скругленным кадром и крупной типографикой."""
+    """Генерирует журнальную карточку 1080x1350 (4:5): крупный FILMEKS сверху, рубрика антиквой снизу."""
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
@@ -360,11 +347,11 @@ def build_instagram_card_and_upload(image_url, cat_name):
         left = (bg_w - target_w) // 2
         top = (bg_h - target_h) // 2
         bg = bg.crop((left, top, left + target_w, top + target_h))
-        bg = ImageEnhance.Color(bg).enhance(1.4)
+        bg = ImageEnhance.Color(bg).enhance(1.38)
         bg = bg.filter(ImageFilter.GaussianBlur(radius=45))
         bg = ImageEnhance.Brightness(bg).enhance(0.32).convert("RGBA")
 
-        # 2. Основной кадр со скругленными углами и глубокой мягкой тенью
+        # 2. Основной кадр со скругленными углами (32px) и глубокой мягкой тенью
         fg_max_w = 1008
         fg_max_h = 850
         scale = min(fg_max_w / src_img.width, fg_max_h / src_img.height)
@@ -391,13 +378,13 @@ def build_instagram_card_and_upload(image_url, cat_name):
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # 3. ВЕРХНИЙ БЛОК: Крупный широкий логотип FILMEKS (86px с трекингом 18px)
+        # 3. ВЕРХНИЙ БЛОК: Крупный журнальный заголовок FILMEKS антиквой с засечками (104px)
         brand_text = "FILMEKS"
-        brand_tracking = 18
-        brand_font = load_font(86, bold=True)
+        brand_tracking = 12
+        brand_font = load_serif_font(104, bold=True)
         tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=brand_tracking)
         top_x = (target_w - tw_top) // 2
-        top_y = max(45, (fg_y - th_top) // 2 - 8)
+        top_y = max(38, (fg_y - th_top) // 2 - 12)
         draw_tracked_text(
             draw,
             (top_x, top_y),
@@ -408,23 +395,20 @@ def build_instagram_card_and_upload(image_url, cat_name):
             shadow=True
         )
 
-        # 4. НИЖНИЙ БЛОК: Крупное название рубрики без плашек, с воздушным трекингом и тенью
-        cat_label = cat_name.upper().strip()
-        cat_tracking = 6
-        cat_font = fit_tracked_font(draw, cat_label, max_width=960, start_size=74, min_size=40, tracking=cat_tracking)
-        tw_bot, th_bot = get_tracked_text_size(draw, cat_label, cat_font, tracking=cat_tracking)
+        # 4. НИЖНИЙ БЛОК: Название рубрики с заглавной буквы в журнальной антикве (до 84px)
+        raw_cat = cat_name.strip()
+        cat_label = raw_cat[0].upper() + raw_cat[1:] if raw_cat else ""
+        cat_font = fit_serif_font(draw, cat_label, max_width=980, start_size=84, min_size=44, bold=False)
+        bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
+        tw_bot = bbox_bot[2] - bbox_bot[0]
+        th_bot = bbox_bot[3] - bbox_bot[1]
+
         bottom_space_start = fg_y + fg_h
         bot_x = (target_w - tw_bot) // 2
-        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2 - 6
-        draw_tracked_text(
-            draw,
-            (bot_x, bot_y),
-            cat_label,
-            font=cat_font,
-            fill=(245, 245, 245, 250),
-            tracking=cat_tracking,
-            shadow=True
-        )
+        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2 - 10
+
+        draw.text((bot_x + 3, bot_y + 4), cat_label, font=cat_font, fill=(0, 0, 0, 185))
+        draw.text((bot_x, bot_y), cat_label, font=cat_font, fill=(250, 248, 245, 255))
 
         final_img = Image.alpha_composite(bg, overlay).convert("RGB")
         final_img.save(IG_COVER_FILE, "JPEG", quality=94)
