@@ -3,7 +3,8 @@
     "Авторское и экспериментальное кино",
     "Актёры и актрисы",
     "Визуальный язык кино",
-    "Вкус кино"
+    "Вкус кино",
+    "География в кино"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
@@ -17,13 +18,17 @@
     ],
     "Вкус кино": [
       "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera"
+    ],
+    "География в кино": [
+      "https://filmeks.ru/locations/gde-zhivyot-sherlok-london-glazami-gaya-richi-bbc-i-artura-konan-dojla"
     ]
   },
   "global_posted": [
+    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
     "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
     "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera",
-    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
-    "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma"
+    "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma",
+    "https://filmeks.ru/locations/gde-zhivyot-sherlok-london-glazami-gaya-richi-bbc-i-artura-konan-dojla"
   ],
   "saved_posts": {
     "https://filmeks.ru/movie-memes/ya-tvoj-otets-kak-odna-fraza-iz-zvyozdnyh-vojn-stala-kulturnym-fenomenom": "🎬 «Я твой отец» – как одна фраза из «Звёздных войн» стала культурным феноменом\n\nПочему этот момент стал одним из самых известных в истории кино?\n\n#filmeks #мемы_из_кино #дарт_вейдер #звёздные_войны #интернет_мемы",
