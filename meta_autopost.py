@@ -599,19 +599,33 @@ def generate_meta_post(title, url, text, paragraphs, cat_name, saved_posts, wp_t
 
 def publish_to_facebook(caption, image_url):
     if image_url:
-        fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
-        payload = {
-            "url": image_url,
-            "caption": caption,
-            "access_token": META_ACCESS_TOKEN
-        }
-    else:
-        fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
-        payload = {
-            "message": caption,
-            "access_token": META_ACCESS_TOKEN
-        }
+        try:
+            img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
+            if img_resp.ok:
+                img = Image.open(BytesIO(img_resp.content)).convert("RGB")
+                buf = BytesIO()
+                img.save(buf, format="JPEG", quality=92)
+                buf.seek(0)
 
+                fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
+                res = requests.post(
+                    fb_url,
+                    data={"caption": caption, "access_token": META_ACCESS_TOKEN},
+                    files={"source": ("cover.jpg", buf, "image/jpeg")},
+                    timeout=30
+                )
+                if not res.ok:
+                    raise RuntimeError(f"Ошибка публикации в Facebook ({res.status_code}): {res.text}")
+                print("Успешно опубликовано в Facebook Page (как конвертированный JPG).", flush=True)
+                return
+        except Exception as e:
+            print(f"Не удалось загрузить фото напрямую ({e}), публикуем текстовый пост...", flush=True)
+
+    fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
+    payload = {
+        "message": caption,
+        "access_token": META_ACCESS_TOKEN
+    }
     res = requests.post(fb_url, data=payload, timeout=30)
     if not res.ok:
         raise RuntimeError(f"Ошибка публикации в Facebook ({res.status_code}): {res.text}")
