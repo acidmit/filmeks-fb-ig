@@ -403,7 +403,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
             (top_x, top_y),
             brand_text,
             font=brand_font,
-            fill=(255, 255, 255, 255),
+            fill=(240, 238, 233, 255),
             tracking=brand_tracking,
             shadow=True
         )
