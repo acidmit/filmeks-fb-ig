@@ -108,6 +108,24 @@ def scrape_channel_history(max_pages=150):
 
     return posts_by_url
 
+def fetch_already_posted_on_fb():
+    """Читает последние 15 постов со страницы Facebook, чтобы никогда не дублировать уже опубликованное."""
+    posted_titles = set()
+    try:
+        url = f"{GRAPH_BASE}/{FB_PAGE_ID}/posts?fields=message&limit=15&access_token={META_ACCESS_TOKEN}"
+        res = requests.get(url, timeout=15)
+        if res.ok:
+            for item in res.json().get("data", []):
+                msg = item.get("message", "")
+                if msg:
+                    first_line = msg.splitlines()[0].strip()
+                    clean_first = re.sub(r"[^\w\s]", "", first_line.lower()).strip()
+                    if len(clean_first) > 10:
+                        posted_titles.add(clean_first)
+    except Exception:
+        pass
+    return posted_titles
+
 def load_state():
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
@@ -263,8 +281,10 @@ def get_article_details(url):
 
 def load_font(size, bold=True):
     font_paths = [
+        "/usr/share/fonts/truetype/montserrat/Montserrat-Black.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Medium.ttf",
+        "/usr/share/fonts/truetype/montserrat/Montserrat-ExtraBold.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
+        "/usr/share/fonts/truetype/montserrat/Montserrat-Bold.ttf" if bold else "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     ]
     for path in font_paths:
         if os.path.exists(path):
@@ -284,8 +304,37 @@ def add_rounded_corners(im, rad):
     im.putalpha(alpha)
     return im
 
+def draw_tracked_text(draw, pos, text, font, fill, tracking=14, shadow=True):
+    """Рисует текст с ручным межбуквенным интервалом (трекингом) и мягкой тенью."""
+    x, y = pos
+    for ch in text:
+        if shadow:
+            draw.text((x + 3, y + 4), ch, font=font, fill=(0, 0, 0, 175))
+        draw.text((x, y), ch, font=font, fill=fill)
+        bbox = draw.textbbox((0, 0), ch, font=font)
+        ch_w = bbox[2] - bbox[0]
+        x += ch_w + tracking
+
+def get_tracked_text_size(draw, text, font, tracking=14):
+    total_w = 0
+    max_h = 0
+    for i, ch in enumerate(text):
+        bbox = draw.textbbox((0, 0), ch, font=font)
+        total_w += (bbox[2] - bbox[0]) + (tracking if i < len(text) - 1 else 0)
+        max_h = max(max_h, bbox[3] - bbox[1])
+    return total_w, max_h
+
+def fit_tracked_font(draw, text, max_width, start_size=76, min_size=40, tracking=6):
+    """Подбирает максимально крупный размер шрифта с трекингом под ширину карточки."""
+    for size in range(start_size, min_size - 2, -2):
+        font = load_font(size, bold=True)
+        tw, _ = get_tracked_text_size(draw, text, font, tracking=tracking)
+        if tw <= max_width:
+            return font
+    return load_font(min_size, bold=True)
+
 def build_instagram_card_and_upload(image_url, cat_name):
-    """Генерирует стильную кино-карточку 1080x1350 (4:5): FILMEKS сверху, рубрика в плашке снизу."""
+    """Генерирует минималистичную журнальную карточку 1080x1350 (4:5) со скругленным кадром и крупной типографикой."""
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
@@ -311,84 +360,74 @@ def build_instagram_card_and_upload(image_url, cat_name):
         left = (bg_w - target_w) // 2
         top = (bg_h - target_h) // 2
         bg = bg.crop((left, top, left + target_w, top + target_h))
-        bg = ImageEnhance.Color(bg).enhance(1.35)
+        bg = ImageEnhance.Color(bg).enhance(1.4)
         bg = bg.filter(ImageFilter.GaussianBlur(radius=45))
-        bg = ImageEnhance.Brightness(bg).enhance(0.38).convert("RGBA")
+        bg = ImageEnhance.Brightness(bg).enhance(0.32).convert("RGBA")
 
-        # 2. Основной кадр крупно по центру со скругленными углами и мягкой тенью
-        fg_max_w = 1000
-        fg_max_h = 880
+        # 2. Основной кадр со скругленными углами и глубокой мягкой тенью
+        fg_max_w = 1008
+        fg_max_h = 850
         scale = min(fg_max_w / src_img.width, fg_max_h / src_img.height)
         fg_w = int(src_img.width * scale)
         fg_h = int(src_img.height * scale)
         fg = src_img.resize((fg_w, fg_h), Image.Resampling.LANCZOS).convert("RGBA")
-        fg = add_rounded_corners(fg, rad=28)
+        fg = add_rounded_corners(fg, rad=32)
 
         fg_x = (target_w - fg_w) // 2
         fg_y = (target_h - fg_h) // 2
 
-        shadow_pad = 40
+        shadow_pad = 48
         shadow = Image.new("RGBA", (fg_w + shadow_pad * 2, fg_h + shadow_pad * 2), (0, 0, 0, 0))
         shadow_draw = ImageDraw.Draw(shadow)
         shadow_draw.rounded_rectangle(
-            [shadow_pad, shadow_pad + 12, fg_w + shadow_pad, fg_h + shadow_pad + 12],
-            radius=28,
-            fill=(0, 0, 0, 170)
+            [shadow_pad, shadow_pad + 16, fg_w + shadow_pad, fg_h + shadow_pad + 16],
+            radius=32,
+            fill=(0, 0, 0, 215)
         )
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=22))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=26))
         bg.alpha_composite(shadow, (fg_x - shadow_pad, fg_y - shadow_pad))
         bg.alpha_composite(fg, (fg_x, fg_y))
 
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # 3. Верхний блок: журналная разрядка "F I L M E K S" + золотистая линия
-        brand_text = "F I L M E K S"
-        brand_font = load_font(42, bold=True)
-        bbox_top = draw.textbbox((0, 0), brand_text, font=brand_font)
-        tw_top = bbox_top[2] - bbox_top[0]
-        th_top = bbox_top[3] - bbox_top[1]
-        top_y = max(60, (fg_y - th_top) // 2 - 12)
-        draw.text(((target_w - tw_top) // 2, top_y), brand_text, font=brand_font, fill=(255, 255, 255, 245))
-
-        line_w = 90
-        line_y = top_y + th_top + 22
-        draw.rounded_rectangle(
-            [(target_w - line_w) // 2, line_y, (target_w + line_w) // 2, line_y + 4],
-            radius=2,
-            fill=(235, 185, 85, 230)
+        # 3. ВЕРХНИЙ БЛОК: Крупный широкий логотип FILMEKS (86px с трекингом 18px)
+        brand_text = "FILMEKS"
+        brand_tracking = 18
+        brand_font = load_font(86, bold=True)
+        tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=brand_tracking)
+        top_x = (target_w - tw_top) // 2
+        top_y = max(45, (fg_y - th_top) // 2 - 8)
+        draw_tracked_text(
+            draw,
+            (top_x, top_y),
+            brand_text,
+            font=brand_font,
+            fill=(255, 255, 255, 255),
+            tracking=brand_tracking,
+            shadow=True
         )
 
-        # 4. Нижний блок: название рубрики в стильной полупрозрачной плашке-пилюле
+        # 4. НИЖНИЙ БЛОК: Крупное название рубрики без плашек, с воздушным трекингом и тенью
         cat_label = cat_name.upper().strip()
-        cat_font_size = 36 if len(cat_label) <= 22 else 30
-        cat_font = load_font(cat_font_size, bold=True)
-        bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
-        tw_bot = bbox_bot[2] - bbox_bot[0]
-        th_bot = bbox_bot[3] - bbox_bot[1]
-
-        pill_pad_x = 46
-        pill_pad_y = 22
-        pill_w = min(target_w - 80, tw_bot + pill_pad_x * 2)
-        pill_h = th_bot + pill_pad_y * 2
-
+        cat_tracking = 6
+        cat_font = fit_tracked_font(draw, cat_label, max_width=960, start_size=74, min_size=40, tracking=cat_tracking)
+        tw_bot, th_bot = get_tracked_text_size(draw, cat_label, cat_font, tracking=cat_tracking)
         bottom_space_start = fg_y + fg_h
-        pill_x = (target_w - pill_w) // 2
-        pill_y = bottom_space_start + (target_h - bottom_space_start - pill_h) // 2
-
-        draw.rounded_rectangle(
-            [pill_x, pill_y, pill_x + pill_w, pill_y + pill_h],
-            radius=pill_h // 2,
-            fill=(255, 255, 255, 28),
-            outline=(255, 255, 255, 95),
-            width=2
+        bot_x = (target_w - tw_bot) // 2
+        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2 - 6
+        draw_tracked_text(
+            draw,
+            (bot_x, bot_y),
+            cat_label,
+            font=cat_font,
+            fill=(245, 245, 245, 250),
+            tracking=cat_tracking,
+            shadow=True
         )
-        text_x = (target_w - tw_bot) // 2
-        text_y = pill_y + (pill_h - th_bot) // 2 - 3
-        draw.text((text_x, text_y), cat_label, font=cat_font, fill=(255, 255, 255, 250))
 
         final_img = Image.alpha_composite(bg, overlay).convert("RGB")
-        final_img.save(IG_COVER_FILE, "JPEG", quality=93)
+        final_img.save(IG_COVER_FILE, "JPEG", quality=94)
 
         # 5. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
         with open(IG_COVER_FILE, "rb") as f:
@@ -618,6 +657,15 @@ def publish_to_instagram(caption, image_url):
         raise RuntimeError(f"Ошибка публикации в Instagram ({pub_res.status_code}): {pub_res.text}")
     print("Успешно опубликовано в Instagram.", flush=True)
 
+def is_already_on_fb(title, fb_posted_titles):
+    clean_t = re.sub(r"[^\w\s]", "", title.lower()).strip()
+    if not clean_t:
+        return False
+    for fb_line in fb_posted_titles:
+        if clean_t in fb_line or fb_line in clean_t:
+            return True
+    return False
+
 def main():
     categories = fetch_categories_and_articles()
     if not categories:
@@ -628,6 +676,8 @@ def main():
     posted_by_cat = state["posted_by_cat"]
     global_posted = set(state.get("global_posted", []))
     saved_posts = state.get("saved_posts", {})
+
+    fb_posted_titles = fetch_already_posted_on_fb()
 
     recent_posts = scrape_channel_history(max_pages=2)
     for u, txt in recent_posts.items():
@@ -647,14 +697,16 @@ def main():
 
     unposted = [
         a for a in cat_articles
-        if a["url"] not in cat_posted and a["url"] not in global_posted
+        if a["url"] not in cat_posted
+        and a["url"] not in global_posted
+        and not is_already_on_fb(a["title"], fb_posted_titles)
     ]
 
     if not unposted:
         posted_by_cat[selected_cat] = []
         cat_urls = {a["url"] for a in cat_articles}
         global_posted -= cat_urls
-        unposted = cat_articles
+        unposted = [a for a in cat_articles if not is_already_on_fb(a["title"], fb_posted_titles)] or cat_articles
 
     article = unposted[0]
     print(f"Выбрана рубрика: [{selected_cat}] | Статья: {article['title']}", flush=True)
@@ -667,7 +719,7 @@ def main():
     # В Facebook отправляем оригинальную обложку 16:9
     publish_to_facebook(post_text, image_url)
 
-    # Для Instagram собираем стильную вертикальную карточку 4:5 (1080x1350) и заливаем на GitHub
+    # Для Instagram собираем минималистичную журнальную карточку 4:5 (1080x1350)
     ig_image_url = build_instagram_card_and_upload(image_url, selected_cat)
     publish_to_instagram(post_text, ig_image_url)
 
