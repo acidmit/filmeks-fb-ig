@@ -15,7 +15,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 260
 
     steps:
       - name: Wait for relay timer
@@ -58,9 +58,9 @@ jobs:
           git pull --rebase
           git push
 
-      - name: Schedule next post in 60 minutes
+      - name: Schedule next post in 4 hours
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh workflow run meta_autopost.yml -f delay_seconds=3600
+          gh workflow run meta_autopost.yml -f delay_seconds=14400
