@@ -297,7 +297,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         src_img = Image.open(BytesIO(img_resp.content)).convert("RGB")
         target_w, target_h = 1080, 1350
 
-        # 1. Глубокий насыщенный размытый фон + виньетка
+        # 1. Глубокий насыщенный размытый фон
         src_ratio = src_img.width / src_img.height
         target_ratio = target_w / target_h
         if src_ratio > target_ratio:
@@ -327,7 +327,6 @@ def build_instagram_card_and_upload(image_url, cat_name):
         fg_x = (target_w - fg_w) // 2
         fg_y = (target_h - fg_h) // 2
 
-        # Мягкая глубокая тень под кадром
         shadow_pad = 40
         shadow = Image.new("RGBA", (fg_w + shadow_pad * 2, fg_h + shadow_pad * 2), (0, 0, 0, 0))
         shadow_draw = ImageDraw.Draw(shadow)
@@ -343,7 +342,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # 3. Верхний блок: журналная разрядка "F I L M E K S" + тонкая золотистая линия
+        # 3. Верхний блок: журналная разрядка "F I L M E K S" + золотистая линия
         brand_text = "F I L M E K S"
         brand_font = load_font(42, bold=True)
         bbox_top = draw.textbbox((0, 0), brand_text, font=brand_font)
@@ -668,7 +667,7 @@ def main():
     # В Facebook отправляем оригинальную обложку 16:9
     publish_to_facebook(post_text, image_url)
 
-    # Для Instagram собираем вертикальную карточку 4:5 (1080x1350) и заливаем на GitHub
+    # Для Instagram собираем стильную вертикальную карточку 4:5 (1080x1350) и заливаем на GitHub
     ig_image_url = build_instagram_card_and_upload(image_url, selected_cat)
     publish_to_instagram(post_text, ig_image_url)
 
