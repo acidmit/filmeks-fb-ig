@@ -1,7 +1,8 @@
 {
   "used_categories": [
     "Авторское и экспериментальное кино",
-    "Актёры и актрисы"
+    "Актёры и актрисы",
+    "Визуальный язык кино"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
@@ -9,11 +10,15 @@
     ],
     "Актёры и актрисы": [
       "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej"
+    ],
+    "Визуальный язык кино": [
+      "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma"
     ]
   },
   "global_posted": [
     "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
-    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda"
+    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
+    "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma"
   ],
   "saved_posts": {
     "https://filmeks.ru/movie-memes/ya-tvoj-otets-kak-odna-fraza-iz-zvyozdnyh-vojn-stala-kulturnym-fenomenom": "🎬 «Я твой отец» – как одна фраза из «Звёздных войн» стала культурным феноменом\n\nПочему этот момент стал одним из самых известных в истории кино?\n\n#filmeks #мемы_из_кино #дарт_вейдер #звёздные_войны #интернет_мемы",
@@ -671,6 +676,7 @@
     "https://filmeks.ru/screenwriting/morits-binder-portret-sovremennogo-nemetskogo-stsenarista-i-rezhissyora": "🎬 Мориц Биндер: Портрет современного немецкого сценариста и режиссёра.\nНовый голос европейского кино.\n\n#Кино #ЕвропейскоеКино #Режиссёры",
     "https://filmeks.ru/screenwriting/kak-napisat-idealnuyu-lyubovnuyu-istoriyu": "📝 Как написать любовную историю, которая заденет за живое? Разбираем ключевые принципы сценарного мастерства в романтическом жанре!\n\n#Кино #Сценарий #Романтика #ИсторииПроЛюбовь",
     "https://filmeks.ru/rezhissyory-i-ih-stil/stiven-spilberg-i-pereosmyslenie-vojny-ot-spiska-shindlera-do-spasti-ryadovogo-rajana": "От черно-белой боли «Списка Шиндлера» до оглушающего хаоса «Райана» — как Спилберг переосмыслил войну через киноязык?\n\n#Спилберг #втораямировая #кино #герои #война",
-    "https://filmeks.ru/rezhissyory-i-ih-stil/sergej-bondarchuk-epicheskaya-moshh-i-chelovecheskoe-litso-vojny": "Эпика и человечность — вот формула Бондарчука. Его фильмы не просто о войне, а о человеке, который в ней остаётся собой.\n\n#СергейБондарчук #военноекино #советскийрежиссер #история #героизм"
+    "https://filmeks.ru/rezhissyory-i-ih-stil/sergej-bondarchuk-epicheskaya-moshh-i-chelovecheskoe-litso-vojny": "Эпика и человечность — вот формула Бондарчука. Его фильмы не просто о войне, а о человеке, который в ней остаётся собой.\n\n#СергейБондарчук #военноекино #советскийрежиссер #история #героизм",
+    "https://filmeks.ru/kino-i-znanie/kino-kak-instrument-ponimaniya-vygoraniya-ot-psihoanaliza-k-nejropsihologii": "🎬 Кино как инструмент понимания выгорания: от психоанализа к нейропсихологии\n\nКак фильмы превращаются в лабораторию человеческого состояния и помогают понять эмоциональное истощение современного человека\n\nЭмоциональное выгорание давно перестало быть узкоспециализированным термином для врачей и психологов. Сегодня это — один из ключевых маркеров состояния общества, отражение нарастающего давления, скорости жизни, бесконечного потока информации и ожиданий. Кино, как чувствительный барометр эпохи, не просто фиксирует симптомы выгорания, но и превращается в мощный инструмент его анализа. Через экран современный зритель получает возможность наблюдать, проживать и осмыслять эмоциональное...\n\n#filmeks #кино_и_знание #аномализа #дорога_перемен #нейропсихология"
   }
 }
