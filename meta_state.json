@@ -2,7 +2,8 @@
   "used_categories": [
     "Авторское и экспериментальное кино",
     "Актёры и актрисы",
-    "Визуальный язык кино"
+    "Визуальный язык кино",
+    "Вкус кино"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
@@ -13,10 +14,14 @@
     ],
     "Визуальный язык кино": [
       "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma"
+    ],
+    "Вкус кино": [
+      "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera"
     ]
   },
   "global_posted": [
     "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
+    "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera",
     "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
     "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma"
   ],
