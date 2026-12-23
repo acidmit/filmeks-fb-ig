@@ -9,7 +9,8 @@
     "История кинематографа",
     "Кино и Знание",
     "Кино и общество",
-    "КиноДайджест"
+    "КиноДайджест",
+    "Мемы из кино"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
@@ -41,18 +42,22 @@
     ],
     "КиноДайджест": [
       "https://filmeks.ru/kinodigest/dajdzhest-luchshie-komedii-i-ih-vliyanie-na-kino"
+    ],
+    "Мемы из кино": [
+      "https://filmeks.ru/movie-memes/pochemu-tak-seryozno-kak-dzhoker-hita-ledzhera-stal-memom"
     ]
   },
   "global_posted": [
     "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma",
     "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
-    "https://filmeks.ru/kino-i-znanie/kak-kino-rasskazyvaet-o-nauke-ot-interstellara-do-marsianina",
     "https://filmeks.ru/locations/gde-zhivyot-sherlok-london-glazami-gaya-richi-bbc-i-artura-konan-dojla",
-    "https://filmeks.ru/zhanry-kino/kak-menyalsya-zhanr-nauchnoj-fantastiki",
-    "https://filmeks.ru/istoriya-kinematografa/kak-kino-evolyutsionirovalo-ot-nemogo-k-zvukovomu",
-    "https://filmeks.ru/kino-i-obshhestvo/kino-kak-instrument-propagandy-ot-sssr-do-gollivuda",
-    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
     "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera",
+    "https://filmeks.ru/kino-i-znanie/kak-kino-rasskazyvaet-o-nauke-ot-interstellara-do-marsianina",
+    "https://filmeks.ru/kino-i-obshhestvo/kino-kak-instrument-propagandy-ot-sssr-do-gollivuda",
+    "https://filmeks.ru/zhanry-kino/kak-menyalsya-zhanr-nauchnoj-fantastiki",
+    "https://filmeks.ru/movie-memes/pochemu-tak-seryozno-kak-dzhoker-hita-ledzhera-stal-memom",
+    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
+    "https://filmeks.ru/istoriya-kinematografa/kak-kino-evolyutsionirovalo-ot-nemogo-k-zvukovomu",
     "https://filmeks.ru/kinodigest/dajdzhest-luchshie-komedii-i-ih-vliyanie-na-kino"
   ],
   "saved_posts": {
