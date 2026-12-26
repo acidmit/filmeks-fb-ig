@@ -416,9 +416,12 @@ def build_instagram_card_and_upload(image_url, cat_name):
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
-    BRAND_FONT_SIZE = 32
-    BRAND_TRACKING = 4
-    BRAND_RIGHT_PADDING = 44
+    # === НАСТРОЙКИ ТИПОГРАФИКИ (меняй эти числа под свой вкус) ===
+    BRAND_FONT_SIZE = 32      # Размер шрифта названия сайта FILMEKS
+    BRAND_TRACKING = 6        # Расстояние между буквами в FILMEKS
+    BRAND_RIGHT_PADDING = 44  # Отступ названия сайта от правого края карточки
+    CAT_FONT_SIZE = 38        # Желаемый размер шрифта рубрики снизу
+    # ============================================================
 
     try:
         img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
@@ -505,7 +508,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
 
         raw_cat = cat_name.strip()
         cat_label = raw_cat[0].upper() + raw_cat[1:] if raw_cat else ""
-        cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=44, min_size=28)
+        cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=CAT_FONT_SIZE, min_size=24)
         bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
         tw_bot = bbox_bot[2] - bbox_bot[0]
         th_bot = bbox_bot[3] - bbox_bot[1]
@@ -521,6 +524,11 @@ def build_instagram_card_and_upload(image_url, cat_name):
 
         with open(unique_filename, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
+
+        try:
+            os.remove(unique_filename)
+        except Exception:
+            pass
 
         gh_headers = {
             "Authorization": f"Bearer {GITHUB_TOKEN}",
