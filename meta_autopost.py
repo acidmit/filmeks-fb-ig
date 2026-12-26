@@ -2,11 +2,12 @@ import os
 import re
 import json
 import time
+import random
 import base64
 from io import BytesIO
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont
 
 SITE_BASE = "https://filmeks." + "ru"
 BLOG_MAP_URL = f"{SITE_BASE}/karta-bloga/"
@@ -14,16 +15,24 @@ WP_API_POSTS = f"{SITE_BASE}/wp-json/wp/v2/posts"
 SOURCE_CHANNEL = "filmeks"
 STATE_FILE = "meta_state.json"
 IG_COVER_FILE = "ig_cover.jpg"
+FONT_FILE = "Montserrat-Regular.ttf"
+
+# Официальный Pantone 2027 Aqua Splash (#7CCBD4) для названия сайта и чисто белый для рубрики
+PANTONE_2027_AQUA = (124, 203, 212, 255)
+PURE_WHITE = (255, 255, 255, 255)
 
 FB_PAGE_ID = os.environ["FB_PAGE_ID"].strip()
 IG_USER_ID = os.environ["IG_USER_ID"].strip()
 META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"].strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "").strip()
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 
 GRAPH_BASE = "https://graph." + "facebook.com"
 TG_WEB_BASE = "https://t." + "me/s/" + SOURCE_CHANNEL
+GEMINI_API_HOST = "https://generativelanguage." + "googleapis.com"
 AI_GATEWAY_URL = "https://text." + "pollinations.ai/"
+FONT_DOWNLOAD_URL = "https://raw." + "githubusercontent.com"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -35,10 +44,57 @@ HEADERS = {
 def normalize_url(url):
     return url.split("?")[0].split("#")[0].rstrip("/")
 
-def text_to_hashtag(raw_text):
+def text_to_hashtag(raw_text, cyrillic_only=False):
     words = re.findall(r"[А-Яа-яЁёA-Za-z0-9]+", raw_text.lower())
     snake = "_".join(words)
-    return f"#{snake}" if snake and len(snake) > 2 else ""
+    if not snake or len(snake) <= 2:
+        return ""
+    if cyrillic_only and not re.search(r"[а-яё]", snake):
+        return ""
+    if cyrillic_only and re.search(r"[a-z]", snake):
+        return ""
+    return f"#{snake}"
+
+def sanitize_russian_text(text):
+    text = re.sub(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0600-\u06ff]+", "", text)
+    text = re.sub(r"([А-Яа-яЁё]+)[A-Za-z]+([А-Яа-яЁё]*)", r"\1\2", text)
+    text = re.sub(r"([A-Za-z]+)([А-Яа-яЁё]+)", r"\2", text)
+
+    allowed_latin = {"filmeks", "imax", "cgi", "3d", "vr", "ai", "tv", "hd", "netflix", "hbo"}
+    cleaned_lines = []
+    for line in text.splitlines():
+        if line.strip().startswith("#"):
+            cleaned_lines.append(line.strip())
+            continue
+        words = line.split(" ")
+        new_words = []
+        for w in words:
+            pure = re.sub(r"[^\w]", "", w)
+            if pure and re.fullmatch(r"[A-Za-z]+", pure) and pure.lower() not in allowed_latin:
+                continue
+            new_words.append(w)
+        line_clean = re.sub(r"\s{2,}", " ", " ".join(new_words)).strip()
+        line_clean = re.sub(r"\s+([,.!?:;])", r"\1", line_clean)
+        cleaned_lines.append(line_clean)
+
+    result = "\n".join(cleaned_lines)
+    result = re.sub(r"\.{2,}|…", ".", result)
+    result = re.sub(r",\.", ".", result)
+    result = re.sub(r"\n{3,}", "\n\n", result).strip()
+    return result
+
+def cut_to_complete_sentences(text, max_chars):
+    text = text.strip()
+    if len(text) <= max_chars:
+        return text
+
+    candidate = text[:max_chars]
+    last_end = max(candidate.rfind("."), candidate.rfind("!"), candidate.rfind("?"))
+    if last_end > int(max_chars * 0.45):
+        return candidate[:last_end + 1].strip()
+
+    trimmed = candidate.rsplit(" ", 1)[0].rstrip(",;:-— ")
+    return trimmed + "."
 
 def extract_clean_post_text(msg_div):
     text_div = msg_div.find("div", class_="tgme_widget_message_text")
@@ -68,7 +124,7 @@ def scrape_channel_history(max_pages=150):
     for _ in range(max_pages):
         url = f"{TG_WEB_BASE}?before={before_id}" if before_id else TG_WEB_BASE
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=10)
+            resp = requests.get(url, headers=HEADERS, timeout=12)
             if not resp.ok:
                 break
         except Exception:
@@ -109,7 +165,6 @@ def scrape_channel_history(max_pages=150):
     return posts_by_url
 
 def fetch_already_posted_on_fb():
-    """Читает последние 15 постов со страницы Facebook, чтобы никогда не дублировать уже опубликованное."""
     posted_titles = set()
     try:
         url = f"{GRAPH_BASE}/{FB_PAGE_ID}/posts?fields=message&limit=15&access_token={META_ACCESS_TOKEN}"
@@ -153,7 +208,7 @@ def save_state(state):
         json.dump(state, f, ensure_ascii=False, indent=2)
 
 def fetch_categories_and_articles():
-    resp = requests.get(BLOG_MAP_URL, headers=HEADERS, timeout=15)
+    resp = requests.get(BLOG_MAP_URL, headers=HEADERS, timeout=20)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -176,19 +231,26 @@ def fetch_categories_and_articles():
 
     return categories
 
-def clean_paragraphs(raw_paragraphs):
+def clean_paragraphs(soup_container):
     bad_phrases = [
         "гид по кинематографу",
         "все права защищены",
         "перейти к содержимому",
-        "о проекте filmeks"
+        "о проекте filmeks",
+        "читать статью",
+        "поделиться"
     ]
     cleaned = []
-    for p in raw_paragraphs:
-        txt = p.strip()
+    for p in soup_container.find_all("p"):
+        if p.find_parent(["h1", "h2", "h3", "h4", "h5", "h6", "header", "nav", "footer"]):
+            continue
+        txt = p.get_text(" ", strip=True)
         if len(txt) < 55:
             continue
         if any(bad in txt.lower() for bad in bad_phrases):
+            continue
+        strong_tag = p.find(["strong", "b"])
+        if strong_tag and len(strong_tag.get_text(strip=True)) >= len(txt) - 2 and not txt.endswith((".", "!", "?")):
             continue
         cleaned.append(txt)
     return cleaned
@@ -200,7 +262,7 @@ def get_article_via_wp_api(url):
 
     try:
         api_url = f"{WP_API_POSTS}?slug={slug}&_embed=1"
-        resp = requests.get(api_url, headers=HEADERS, timeout=15)
+        resp = requests.get(api_url, headers=HEADERS, timeout=20)
         if not resp.ok:
             return None, "", [], []
         items = resp.json()
@@ -221,7 +283,7 @@ def get_article_via_wp_api(url):
             if isinstance(group, list):
                 for term in group:
                     if term.get("taxonomy") == "post_tag" and term.get("name"):
-                        tag_hash = text_to_hashtag(term["name"])
+                        tag_hash = text_to_hashtag(term["name"], cyrillic_only=True)
                         if tag_hash:
                             wp_tags.append(tag_hash)
 
@@ -233,8 +295,7 @@ def get_article_via_wp_api(url):
             if img and not img["src"].startswith("data:"):
                 image_url = img["src"]
 
-        raw_p = [p.get_text(" ", strip=True) for p in soup.find_all("p")]
-        paragraphs = clean_paragraphs(raw_p)
+        paragraphs = clean_paragraphs(soup)
         full_text = "\n\n".join(paragraphs)[:4000]
         return image_url, full_text, paragraphs, wp_tags
     except Exception:
@@ -245,7 +306,7 @@ def get_article_details(url):
     if paragraphs:
         return image_url, full_text, paragraphs, wp_tags
 
-    resp = requests.get(url, headers=HEADERS, timeout=15)
+    resp = requests.get(url, headers=HEADERS, timeout=20)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -255,7 +316,7 @@ def get_article_details(url):
             image_url = og_img["content"]
 
     for a in soup.find_all("a", rel="tag"):
-        tag_hash = text_to_hashtag(a.get_text(strip=True))
+        tag_hash = text_to_hashtag(a.get_text(strip=True), cyrillic_only=True)
         if tag_hash and tag_hash not in wp_tags:
             wp_tags.append(tag_hash)
 
@@ -274,8 +335,7 @@ def get_article_details(url):
             image_url = src
             break
 
-    raw_p = [p.get_text(" ", strip=True) for p in content_area.find_all("p")]
-    paragraphs = clean_paragraphs(raw_p)
+    paragraphs = clean_paragraphs(content_area)
     full_text = "\n\n".join(paragraphs)[:4000]
     return image_url, full_text, paragraphs, wp_tags
 
@@ -292,30 +352,48 @@ def add_rounded_corners(im, rad):
     im.putalpha(alpha)
     return im
 
-def load_serif_font(size, bold=True):
-    font_paths = [
-        "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSerif-Bold.otf" if bold else "/usr/share/fonts/opentype/noto/NotoSerif-Regular.otf",
-        "/usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+def load_montserrat_regular(size):
+    """Загружает бесплатный Montserrat Regular без засечек (скачивает при первом запуске)."""
+    if not os.path.exists(FONT_FILE):
+        try:
+            r = requests.get(FONT_DOWNLOAD_URL, timeout=15)
+            if r.ok and len(r.content) > 20000:
+                with open(FONT_FILE, "wb") as f:
+                    f.write(r.content)
+        except Exception:
+            pass
+
+    if os.path.exists(FONT_FILE):
+        try:
+            font = ImageFont.truetype(FONT_FILE, size)
+            try:
+                font.set_variation_by_axes([400])
+            except Exception:
+                pass
+            return font
+        except Exception:
+            pass
+
+    fallback_sans = [
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ]
-    for path in font_paths:
+    for path in fallback_sans:
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
-def draw_tracked_text(draw, pos, text, font, fill, tracking=10, shadow=True):
-    """Рисует текст с аккуратным межбуквенным интервалом и мягкой тенью."""
+def draw_tracked_text(draw, pos, text, font, fill, tracking=14, shadow=True):
     x, y = pos
     for ch in text:
         if shadow:
-            draw.text((x + 3, y + 4), ch, font=font, fill=(0, 0, 0, 185))
+            draw.text((x + 2, y + 3), ch, font=font, fill=(0, 0, 0, 175))
         draw.text((x, y), ch, font=font, fill=fill)
         bbox = draw.textbbox((0, 0), ch, font=font)
         ch_w = bbox[2] - bbox[0]
         x += ch_w + tracking
 
-def get_tracked_text_size(draw, text, font, tracking=10):
+def get_tracked_text_size(draw, text, font, tracking=14):
     total_w = 0
     max_h = 0
     for i, ch in enumerate(text):
@@ -324,17 +402,22 @@ def get_tracked_text_size(draw, text, font, tracking=10):
         max_h = max(max_h, bbox[3] - bbox[1])
     return total_w, max_h
 
-def fit_serif_font(draw, text, max_width, start_size=84, min_size=44, bold=False):
-    """Подбирает максимально крупный размер журнальной антиквы под ширину карточки."""
+def fit_sans_font(draw, text, max_width, start_size=46, min_size=28):
     for size in range(start_size, min_size - 2, -2):
-        font = load_serif_font(size, bold=bold)
+        font = load_montserrat_regular(size)
         bbox = draw.textbbox((0, 0), text, font=font)
         if (bbox[2] - bbox[0]) <= max_width:
             return font
-    return load_serif_font(min_size, bold=bold)
+    return load_montserrat_regular(min_size)
 
 def build_instagram_card_and_upload(image_url, cat_name):
-    """Генерирует журнальную карточку 1080x1350 (4:5): крупный FILMEKS сверху, рубрика антиквой снизу."""
+    """
+    Тройная журнальная карточка 1080x1350 (4:5):
+    - Верхний обрезок: нижняя часть кадра с затемнением + FILMEKS в Pantone 2027 Aqua Splash (#7CCBD4)
+    - Центр: целый кадр со скруглёнными углами
+    - Нижний обрезок: верхняя часть кадра с затемнением + название рубрики белым цветом (#FFFFFF)
+    - Шрифт: Montserrat Regular без засечек
+    """
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
@@ -346,7 +429,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         src_img = Image.open(BytesIO(img_resp.content)).convert("RGB")
         target_w, target_h = 1080, 1350
 
-        # 1. Глубокий насыщенный размытый фон
+        # 1. Глубокий тёмный фон из самого кадра
         src_ratio = src_img.width / src_img.height
         target_ratio = target_w / target_h
         if src_ratio > target_ratio:
@@ -356,77 +439,104 @@ def build_instagram_card_and_upload(image_url, cat_name):
             bg_w = target_w
             bg_h = int(target_w / src_ratio)
 
-        bg = src_img.resize((bg_w, bg_h), Image.Resampling.LANCZOS)
+        canvas = src_img.resize((bg_w, bg_h), Image.Resampling.LANCZOS)
         left = (bg_w - target_w) // 2
         top = (bg_h - target_h) // 2
-        bg = bg.crop((left, top, left + target_w, top + target_h))
-        bg = ImageEnhance.Color(bg).enhance(1.38)
-        bg = bg.filter(ImageFilter.GaussianBlur(radius=45))
-        bg = ImageEnhance.Brightness(bg).enhance(0.32).convert("RGBA")
+        canvas = canvas.crop((left, top, left + target_w, top + target_h))
+        canvas = ImageEnhance.Color(canvas).enhance(1.25)
+        canvas = canvas.filter(ImageFilter.GaussianBlur(radius=48))
+        canvas = ImageEnhance.Brightness(canvas).enhance(0.18).convert("RGBA")
 
-        # 2. Основной кадр со скругленными углами (32px) и глубокой мягкой тенью
-        fg_max_w = 1008
-        fg_max_h = 850
-        scale = min(fg_max_w / src_img.width, fg_max_h / src_img.height)
-        fg_w = int(src_img.width * scale)
-        fg_h = int(src_img.height * scale)
-        fg = src_img.resize((fg_w, fg_h), Image.Resampling.LANCZOS).convert("RGBA")
-        fg = add_rounded_corners(fg, rad=32)
+        # 2. Параметры трёх карточек друг над другом со скруглёнными углами (28px)
+        card_w = 1004
+        card_x = (target_w - card_w) // 2
+        gap = 24
+        radius = 28
 
-        fg_x = (target_w - fg_w) // 2
-        fg_y = (target_h - fg_h) // 2
+        # Масштабируем исходный кадр под ширину карточки (сохраняя пропорции, ограничивая высоту)
+        scale = card_w / src_img.width
+        center_h = int(src_img.height * scale)
+        center_h = max(560, min(center_h, 740))
 
-        shadow_pad = 48
-        shadow = Image.new("RGBA", (fg_w + shadow_pad * 2, fg_h + shadow_pad * 2), (0, 0, 0, 0))
-        shadow_draw = ImageDraw.Draw(shadow)
-        shadow_draw.rounded_rectangle(
-            [shadow_pad, shadow_pad + 16, fg_w + shadow_pad, fg_h + shadow_pad + 16],
-            radius=32,
-            fill=(0, 0, 0, 215)
+        # Ресайзим картинку с заполнением ровно в (card_w, center_h)
+        fill_scale = max(card_w / src_img.width, center_h / src_img.height)
+        rw = int(src_img.width * fill_scale)
+        rh = int(src_img.height * fill_scale)
+        base_frame = src_img.resize((rw, rh), Image.Resampling.LANCZOS)
+        cx_crop = (rw - card_w) // 2
+        cy_crop = (rh - center_h) // 2
+        base_frame = base_frame.crop((cx_crop, cy_crop, cx_crop + card_w, cy_crop + center_h))
+
+        # Высота верхнего и нижнего обрезков
+        strip_h = (target_h - center_h - gap * 2) // 2
+        top_y = 0
+        center_y = strip_h + gap
+        bottom_y = center_y + center_h + gap
+
+        # 3. ВЕРХНИЙ ОБРЕЗОК (нижняя часть кадра с тёмной кино-вуалью)
+        top_crop = base_frame.crop((0, center_h - strip_h, card_w, center_h))
+        top_crop = ImageEnhance.Brightness(top_crop).enhance(0.42).convert("RGBA")
+        top_card = add_rounded_corners(top_crop, rad=radius)
+        canvas.alpha_composite(top_card, (card_x, top_y))
+
+        # 4. ЦЕНТРАЛЬНЫЙ ЦЕЛЫЙ КАДР (чистый, яркий, с мягкой тенью)
+        center_card = add_rounded_corners(base_frame.convert("RGBA"), rad=radius)
+        shadow_pad = 36
+        shadow = Image.new("RGBA", (card_w + shadow_pad * 2, center_h + shadow_pad * 2), (0, 0, 0, 0))
+        s_draw = ImageDraw.Draw(shadow)
+        s_draw.rounded_rectangle(
+            [shadow_pad, shadow_pad + 10, card_w + shadow_pad, center_h + shadow_pad + 10],
+            radius=radius,
+            fill=(0, 0, 0, 210)
         )
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=26))
-        bg.alpha_composite(shadow, (fg_x - shadow_pad, fg_y - shadow_pad))
-        bg.alpha_composite(fg, (fg_x, fg_y))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=22))
+        canvas.alpha_composite(shadow, (card_x - shadow_pad, center_y - shadow_pad))
+        canvas.alpha_composite(center_card, (card_x, center_y))
 
+        # 5. НИЖНИЙ ОБРЕЗОК (верхняя часть кадра с тёмной кино-вуалью)
+        bottom_crop = base_frame.crop((0, 0, card_w, strip_h))
+        bottom_crop = ImageEnhance.Brightness(bottom_crop).enhance(0.42).convert("RGBA")
+        bottom_card = add_rounded_corners(bottom_crop, rad=radius)
+        canvas.alpha_composite(bottom_card, (card_x, bottom_y))
+
+        # 6. ТИПОГРАФИКА: Montserrat Regular без засечек
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # 3. ВЕРХНИЙ БЛОК: Крупный журнальный заголовок FILMEKS антиквой с засечками (104px)
+        # Верхний обрезок: FILMEKS в цвете Pantone 2027 Aqua Splash (#7CCBD4)
         brand_text = "FILMEKS"
-        brand_tracking = 12
-        brand_font = load_serif_font(104, bold=True)
+        brand_tracking = 16
+        brand_font = load_montserrat_regular(54)
         tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=brand_tracking)
-        top_x = (target_w - tw_top) // 2
-        top_y = max(38, (fg_y - th_top) // 2 - 12)
+        bx = (target_w - tw_top) // 2
+        by = top_y + (strip_h - th_top) // 2 - 4
         draw_tracked_text(
             draw,
-            (top_x, top_y),
+            (bx, by),
             brand_text,
             font=brand_font,
-            fill=(240, 238, 233, 255),
+            fill=PANTONE_2027_AQUA,
             tracking=brand_tracking,
             shadow=True
         )
 
-        # 4. НИЖНИЙ БЛОК: Название рубрики с заглавной буквы в журнальной антикве (до 84px)
+        # Нижний обрезок: название рубрики чисто белым цветом (#FFFFFF)
         raw_cat = cat_name.strip()
         cat_label = raw_cat[0].upper() + raw_cat[1:] if raw_cat else ""
-        cat_font = fit_serif_font(draw, cat_label, max_width=980, start_size=84, min_size=44, bold=False)
+        cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=46, min_size=28)
         bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
         tw_bot = bbox_bot[2] - bbox_bot[0]
         th_bot = bbox_bot[3] - bbox_bot[1]
+        cx = (target_w - tw_bot) // 2
+        cy = bottom_y + (strip_h - th_bot) // 2 - 4
 
-        bottom_space_start = fg_y + fg_h
-        bot_x = (target_w - tw_bot) // 2
-        bot_y = bottom_space_start + (target_h - bottom_space_start - th_bot) // 2 - 10
+        draw.text((cx + 2, cy + 3), cat_label, font=cat_font, fill=(0, 0, 0, 175))
+        draw.text((cx, cy), cat_label, font=cat_font, fill=PURE_WHITE)
 
-        draw.text((bot_x + 3, bot_y + 4), cat_label, font=cat_font, fill=(0, 0, 0, 185))
-        draw.text((bot_x, bot_y), cat_label, font=cat_font, fill=(250, 248, 245, 255))
-
-        final_img = Image.alpha_composite(bg, overlay).convert("RGB")
+        final_img = Image.alpha_composite(canvas, overlay).convert("RGB")
         final_img.save(IG_COVER_FILE, "JPEG", quality=94)
 
-        # 5. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
+        # 7. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
         with open(IG_COVER_FILE, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
@@ -442,7 +552,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
             sha = get_res.json().get("sha")
 
         put_payload = {
-            "message": "Update Instagram vertical cover",
+            "message": "Update Instagram triple card cover",
             "content": b64_content,
             "branch": "main"
         }
@@ -453,7 +563,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         if put_res.ok:
             time.sleep(3)
             raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + IG_COVER_FILE + f"?v={int(time.time())}"
-            print(f"Вертикальная обложка для Instagram загружена: {raw_url}", flush=True)
+            print(f"Тройная карточка для Instagram загружена: {raw_url}", flush=True)
             return raw_url
 
         print(f"Не удалось загрузить обложку в GitHub ({put_res.status_code}), используем оригинал.", flush=True)
@@ -496,6 +606,7 @@ def polish_archived_text(archived_text, title):
     for pattern, repl in replacements:
         body = re.sub(pattern, repl, body)
 
+    body = sanitize_russian_text(body)
     if title.lower() not in body[:len(title) + 20].lower():
         return f"🎬 {title}\n\n{body}"
     return body
@@ -504,13 +615,13 @@ def extract_topic_tags_from_title(title):
     tags = []
     quoted = re.findall(r"«([^»]+)»", title)
     for q in quoted:
-        h = text_to_hashtag(q)
+        h = text_to_hashtag(q, cyrillic_only=True)
         if h:
             tags.append(h)
     return tags
 
 def build_hashtags_line(text, cat_name, wp_tags, title):
-    cat_tag = text_to_hashtag(cat_name)
+    cat_tag = text_to_hashtag(cat_name, cyrillic_only=True)
     mandatory = ["#filmeks"]
     if cat_tag:
         mandatory.append(cat_tag)
@@ -527,8 +638,8 @@ def build_hashtags_line(text, cat_name, wp_tags, title):
 
     final_tags = list(mandatory)
     for t in topic_candidates:
-        clean_t = re.sub(r"[^\w#]", "", t.lower())
-        if len(clean_t) > 3 and clean_t not in final_tags:
+        clean_t = re.sub(r"[^а-яё0-9_#]", "", t.lower())
+        if len(clean_t) > 3 and re.search(r"[а-яё]", clean_t) and clean_t not in final_tags:
             final_tags.append(clean_t)
         if len(final_tags) >= 5:
             break
@@ -536,97 +647,181 @@ def build_hashtags_line(text, cat_name, wp_tags, title):
     return f"{body}\n\n{' '.join(final_tags)}"
 
 def is_valid_ai_response(text):
-    if not text or len(text) < 120:
+    if not text or len(text) < 250:
         return False
-    bad_markers = ["pollinations", "sponsor", "discord.gg", "error", "rate limit", "<!doctype", "<html"]
+    bad_markers = [
+        "pollinations", "sponsor", "discord.gg", "error", "rate limit",
+        "<!doctype", "<html", "502 bad", "504 gateway", "quota exceeded"
+    ]
     lower = text.lower()
-    return not any(m in lower for m in bad_markers)
+    if any(m in lower for m in bad_markers):
+        return False
+    cyrillic_count = len(re.findall(r"[А-Яа-яЁё]", text))
+    return cyrillic_count >= 200
+
+def get_available_gemini_models():
+    fallback = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    try:
+        resp = requests.get(
+            f"{GEMINI_API_HOST}/v1beta/models",
+            headers={"x-goog-api-key": GEMINI_API_KEY},
+            timeout=15
+        )
+        if resp.ok:
+            models = []
+            for m in resp.json().get("models", []):
+                name = m.get("name", "").replace("models/", "")
+                methods = m.get("supportedGenerationMethods", [])
+                if "generateContent" in methods and "flash" in name.lower():
+                    models.append(name)
+            if models:
+                models.sort(reverse=True)
+                return models[:4]
+    except Exception as e:
+        print(f"Не удалось получить список моделей Gemini: {e}", flush=True)
+    return fallback
+
+def call_gemini(prompt):
+    if not GEMINI_API_KEY:
+        return None
+    models_to_try = get_available_gemini_models()
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                url = f"{GEMINI_API_HOST}/v1beta/models/{model_name}:generateContent"
+                resp = requests.post(
+                    url,
+                    headers={
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": GEMINI_API_KEY
+                    },
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0.55,
+                            "maxOutputTokens": 1400
+                        }
+                    },
+                    timeout=25
+                )
+                if resp.ok:
+                    data = resp.json()
+                    candidates = data.get("candidates", [])
+                    if candidates:
+                        parts = candidates[0].get("content", {}).get("parts", [])
+                        text = "".join(p.get("text", "") for p in parts).strip()
+                        if is_valid_ai_response(text):
+                            print(f"Текст сгенерирован через Google Gemini ({model_name}).", flush=True)
+                            return text
+                else:
+                    print(f"Gemini ({model_name}) ответ {resp.status_code}: {resp.text[:200]}", flush=True)
+            except Exception as e:
+                print(f"Gemini ({model_name}) попытка #{attempt + 1} не удалась: {e}", flush=True)
+            time.sleep(2)
+    return None
+
+def call_pollinations(prompt):
+    for attempt in range(2):
+        try:
+            resp = requests.post(
+                AI_GATEWAY_URL,
+                headers={"Content-Type": "application/json"},
+                json={
+                    "messages": [{"role": "user", "content": prompt}],
+                    "model": "openai",
+                    "seed": random.randint(100, 999999)
+                },
+                timeout=30
+            )
+            if resp.ok:
+                text = resp.text.strip()
+                if is_valid_ai_response(text):
+                    print("Текст сгенерирован через резервный Pollinations.", flush=True)
+                    return text
+        except Exception as e:
+            print(f"Pollinations попытка #{attempt + 1} не удалась: {e}", flush=True)
+        time.sleep(2)
+    return None
+
+def build_first_and_last_excerpt(paragraphs, fallback_text, max_chars=1250):
+    if len(paragraphs) >= 3:
+        selected = [sanitize_russian_text(paragraphs[0]), sanitize_russian_text(paragraphs[1]), sanitize_russian_text(paragraphs[-1])]
+        combined = "\n\n".join(selected)
+        return cut_to_complete_sentences(combined, max_chars)
+    elif len(paragraphs) == 2:
+        combined = f"{sanitize_russian_text(paragraphs[0])}\n\n{sanitize_russian_text(paragraphs[-1])}"
+        return cut_to_complete_sentences(combined, max_chars)
+    elif len(paragraphs) == 1:
+        return cut_to_complete_sentences(sanitize_russian_text(paragraphs[0]), max_chars)
+    else:
+        return cut_to_complete_sentences(sanitize_russian_text(fallback_text[:1300]), max_chars)
 
 def generate_meta_post(title, url, text, paragraphs, cat_name, saved_posts, wp_tags):
-    cat_tag = text_to_hashtag(cat_name)
-    tags_hint = ", ".join(wp_tags[:4]) if wp_tags else "подбери по названию фильма, режиссёру или актёрам"
+    cat_tag = text_to_hashtag(cat_name, cyrillic_only=True)
+    tags_hint = ", ".join(wp_tags[:4]) if wp_tags else "названия фильмов, режиссёров и актёров кириллицей"
     prompt = (
-        f"Ты автор киноблога Filmeks. Напиши законченный, самодостаточный редакционный пост для Instagram и Facebook на основе этой статьи.\n"
+        f"Ты опытный киножурналист и автор киноблога Filmeks. Напиши законченный, увлекательный редакционный пост на основе этой статьи.\n"
         f"Рубрика: {cat_name}\n"
         f"Заголовок: {title}\n"
         f"Текст статьи:\n{text}\n\n"
-        f"Требования:\n"
-        f"1. Первая строка: цепляющий заголовок с 1 эмодзи (без HTML-тегов и звездочек).\n"
-        f"2. Основная часть (3-4 коротких абзаца): раскрой суть темы, приведи 2-3 главных тезиса или факта из статьи и сформулируй законченный вывод. Пост должен читаться как полноценная мини-статья, а не обрезанный анонс.\n"
-        f"3. Органично вплети в текст одно упоминание бренда Filmeks (например: «В редакции Filmeks разобрались...»).\n"
-        f"4. В конце задай 1 вовлекающий вопрос читателям по теме поста.\n"
-        f"5. Последняя строка: обязательные хэштеги #filmeks {cat_tag} и 2-3 узких тематических хэштега строго по теме статьи ({tags_hint}). Не используй общие слова вроде #кино или #разбор.\n"
-        f"6. Длина от 900 до 1500 символов.\n"
-        f"7. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать призывы «ссылка в шапке профиля», «читайте продолжение на сайте», а также вставлять любые URL и HTML-теги."
+        f"СТРОГИЕ ПРАВИЛА:\n"
+        f"1. Пиши ИСКЛЮЧИТЕЛЬНО на чистом, грамотном русском языке с обязательным использованием буквы «ё» (ждёт, ещё, чёрный, съёмки). Категорически запрещены английские слова, латиница и иероглифы.\n"
+        f"2. Запрещены штампы вроде «Сегодня в Instagram и Facebook мы поговорим...» — начинай сразу с сути и яркого факта.\n"
+        f"3. Запрещены многоточия (...) и обрывы фраз — каждое предложение должно быть полностью законченным.\n"
+        f"4. Первая строка: цепляющий заголовок с 1 подходящим эмодзи (без HTML-тегов и звёздочек).\n"
+        f"5. Основная часть (3–4 плотных абзаца): раскрой суть темы, назови 2–3 конкретных фильма, режиссёров или ярких детали из статьи и сделай цельный вывод.\n"
+        f"6. Органично вплети в текст одно упоминание бренда Filmeks (например: «В редакции Filmeks разобрались...»).\n"
+        f"7. В конце основного текста задай 1 живой вопрос читателям по теме поста.\n"
+        f"8. Последняя строка: обязательные хэштеги #filmeks {cat_tag} и 2-3 узких тематических хэштега строго на русском языке кириллицей ({tags_hint}). Латиница в хэштегах строго запрещена.\n"
+        f"9. Длина строго от 900 до 1350 символов с пробелами.\n"
+        f"10. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать призывы «ссылка в шапке профиля», «читайте на сайте», а также вставлять любые URL и HTML-теги."
     )
 
-    try:
-        response = requests.post(
-            AI_GATEWAY_URL,
-            headers={"Content-Type": "application/json"},
-            json={
-                "messages": [{"role": "user", "content": prompt}],
-                "model": "openai",
-                "seed": 42
-            },
-            timeout=15
-        )
-        if response.ok:
-            clean_text = strip_html_and_links(response.text.strip())
-            if is_valid_ai_response(clean_text):
-                return build_hashtags_line(clean_text, cat_name, wp_tags, title)
-    except Exception:
-        pass
+    for provider in (call_gemini, call_pollinations):
+        raw_ai = provider(prompt)
+        if raw_ai:
+            clean_text = strip_html_and_links(raw_ai)
+            clean_text = sanitize_russian_text(clean_text)
+            return build_hashtags_line(clean_text, cat_name, wp_tags, title)
 
     archived_text = saved_posts.get(url, "").strip()
     if archived_text and len(archived_text) > 80:
         polished = strip_html_and_links(polish_archived_text(archived_text, title))
         return build_hashtags_line(polished, cat_name, wp_tags, title)
 
-    if len(paragraphs) >= 3:
-        selected_paras = [paragraphs[0], paragraphs[1], paragraphs[-1]]
-    else:
-        selected_paras = paragraphs
-
-    excerpt = "\n\n".join(selected_paras) if selected_paras else text[:1200]
-    if len(excerpt) > 1400:
-        excerpt = excerpt[:1397].rsplit(" ", 1)[0] + "..."
+    excerpt = build_first_and_last_excerpt(paragraphs, text, max_chars=1250)
     base_post = strip_html_and_links(f"🎬 {title}\n\n{excerpt}")
     return build_hashtags_line(base_post, cat_name, wp_tags, title)
 
-def publish_to_facebook(caption, image_url):
+def publish_to_facebook(message, image_url):
     if image_url:
-        try:
-            img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
-            if img_resp.ok:
-                img = Image.open(BytesIO(img_resp.content)).convert("RGB")
-                buf = BytesIO()
-                img.save(buf, format="JPEG", quality=92)
-                buf.seek(0)
+        fb_photo_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
+        res = requests.post(
+            fb_photo_url,
+            data={
+                "url": image_url,
+                "caption": message,
+                "access_token": META_ACCESS_TOKEN
+            },
+            timeout=30
+        )
+        if res.ok:
+            print("Успешно опубликовано в Facebook с обложкой.", flush=True)
+            return
+        print(f"Не удалось отправить фото в Facebook ({res.status_code}), пробуем текстом.", flush=True)
 
-                fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
-                res = requests.post(
-                    fb_url,
-                    data={"caption": caption, "access_token": META_ACCESS_TOKEN},
-                    files={"source": ("cover.jpg", buf, "image/jpeg")},
-                    timeout=30
-                )
-                if not res.ok:
-                    raise RuntimeError(f"Ошибка публикации в Facebook ({res.status_code}): {res.text}")
-                print("Успешно опубликовано в Facebook Page (как конвертированный JPG).", flush=True)
-                return
-        except Exception as e:
-            print(f"Не удалось загрузить фото напрямую ({e}), публикуем текстовый пост...", flush=True)
-
-    fb_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
-    payload = {
-        "message": caption,
-        "access_token": META_ACCESS_TOKEN
-    }
-    res = requests.post(fb_url, data=payload, timeout=30)
-    if not res.ok:
-        raise RuntimeError(f"Ошибка публикации в Facebook ({res.status_code}): {res.text}")
-    print("Успешно опубликовано в Facebook Page.", flush=True)
+    fb_feed_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
+    res_feed = requests.post(
+        fb_feed_url,
+        data={
+            "message": message,
+            "access_token": META_ACCESS_TOKEN
+        },
+        timeout=30
+    )
+    if not res_feed.ok:
+        raise RuntimeError(f"Ошибка публикации в Facebook ({res_feed.status_code}): {res_feed.text}")
+    print("Успешно опубликовано в Facebook.", flush=True)
 
 def publish_to_instagram(caption, image_url):
     if not image_url:
@@ -634,7 +829,14 @@ def publish_to_instagram(caption, image_url):
         return
 
     if len(caption) > 2150:
-        caption = caption[:2147] + "..."
+        lines = caption.splitlines()
+        tags_line = ""
+        if lines and lines[-1].strip().startswith("#"):
+            tags_line = "\n\n" + lines[-1].strip()
+            body = "\n".join(lines[:-1]).strip()
+        else:
+            body = caption
+        caption = cut_to_complete_sentences(body, 2140 - len(tags_line)) + tags_line
 
     create_url = f"{GRAPH_BASE}/{IG_USER_ID}/media"
     create_res = requests.post(
@@ -727,10 +929,8 @@ def main():
         article["title"], article["url"], full_text, paragraphs, selected_cat, saved_posts, wp_tags
     )
 
-    # В Facebook отправляем оригинальную обложку 16:9
     publish_to_facebook(post_text, image_url)
 
-    # Для Instagram собираем минималистичную журнальную карточку 4:5 (1080x1350)
     ig_image_url = build_instagram_card_and_upload(image_url, selected_cat)
     publish_to_instagram(post_text, ig_image_url)
 
