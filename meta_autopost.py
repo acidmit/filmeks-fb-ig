@@ -33,8 +33,8 @@ GRAPH_BASE = "https://graph." + "facebook.com"
 TG_WEB_BASE = "https://t." + "me/s/" + SOURCE_CHANNEL
 GEMINI_API_HOST = "https://generativelanguage." + "googleapis.com"
 AI_GATEWAY_URL = "https://text." + "pollinations.ai/"
-PINTEREST_PROD_BASE = "https://api." + "pinterest.com"
-PINTEREST_SANDBOX_BASE = "https://api-sandbox." + "pinterest.com"
+PINTEREST_PROD_BASE = "https://api." + "pinterest.com" + "/v5"
+PINTEREST_SANDBOX_BASE = "https://api-sandbox." + "pinterest.com" + "/v5"
 FONT_DOWNLOAD_URL = "https://raw." + "githubusercontent.com"
 
 HEADERS = {
