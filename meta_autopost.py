@@ -503,12 +503,13 @@ def build_instagram_card_and_upload(image_url, cat_name):
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # Верхний обрезок: FILMEKS в цвете Pantone 2027 Aqua Splash (#7CCBD4)
+        # Верхний обрезок: FILMEKS в цвете Pantone 2027 Aqua Splash (#7CCBD4) по правому краю с отступом
         brand_text = "FILMEKS"
-        brand_tracking = 16
-        brand_font = load_montserrat_regular(54)
+        brand_tracking = 14
+        brand_font = load_montserrat_regular(50)
         tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=brand_tracking)
-        bx = (target_w - tw_top) // 2
+        right_padding = 44
+        bx = card_x + card_w - tw_top - right_padding
         by = top_y + (strip_h - th_top) // 2 - 4
         draw_tracked_text(
             draw,
