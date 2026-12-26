@@ -416,8 +416,8 @@ def build_instagram_card_and_upload(image_url, cat_name):
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
-    BRAND_FONT_SIZE = 38
-    BRAND_TRACKING = 8
+    BRAND_FONT_SIZE = 32
+    BRAND_TRACKING = 6
     BRAND_RIGHT_PADDING = 44
 
     try:
