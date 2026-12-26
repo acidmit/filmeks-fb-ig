@@ -412,14 +412,19 @@ def fit_sans_font(draw, text, max_width, start_size=46, min_size=28):
 
 def build_instagram_card_and_upload(image_url, cat_name):
     """
-    Тройная журнальная карточка 1080x1350 (4:5):
-    - Верхний обрезок: нижняя часть кадра с затемнением + FILMEKS в Pantone 2027 Aqua Splash (#7CCBD4)
-    - Центр: целый кадр со скруглёнными углами
-    - Нижний обрезок: верхняя часть кадра с затемнением + название рубрики белым цветом (#FFFFFF)
-    - Шрифт: Montserrat Regular без засечек
+    Тройная журнальная карточка 1080x1350 (4:5) из единого скруглённого кадра 16:9:
+    - Верхний кадр уходит за верхний край холста (скруглены только его нижние углы)
+    - Центральный кадр 16:9 целиком со скруглёнными углами
+    - Нижний кадр уходит за нижний край холста (скруглены только его верхние углы)
     """
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
+
+    # === НАСТРОЙКИ ТИПОГРАФИКИ НАЗВАНИЯ САЙТА (можно менять под свой вкус) ===
+    BRAND_FONT_SIZE = 38      # Размер шрифта FILMEKS (меньше = компактнее)
+    BRAND_TRACKING = 8        # Расстояние между буквами (меньше = плотнее)
+    BRAND_RIGHT_PADDING = 44  # Отступ от правого края карточки
+    # =========================================================================
 
     try:
         img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
@@ -447,40 +452,38 @@ def build_instagram_card_and_upload(image_url, cat_name):
         canvas = canvas.filter(ImageFilter.GaussianBlur(radius=48))
         canvas = ImageEnhance.Brightness(canvas).enhance(0.18).convert("RGBA")
 
-        # 2. Параметры трёх карточек друг над другом со скруглёнными углами (28px)
+        # 2. Шаг 1: делаем базовую карточку строго 16:9 со скруглёнными углами
         card_w = 1004
+        center_h = int(card_w * 9 / 16)  # 565 px (строго 16:9)
         card_x = (target_w - card_w) // 2
-        gap = 24
+        gap = 26
         radius = 28
 
-        # Масштабируем исходный кадр под ширину карточки (сохраняя пропорции, ограничивая высоту)
-        scale = card_w / src_img.width
-        center_h = int(src_img.height * scale)
-        center_h = max(560, min(center_h, 740))
-
-        # Ресайзим картинку с заполнением ровно в (card_w, center_h)
         fill_scale = max(card_w / src_img.width, center_h / src_img.height)
         rw = int(src_img.width * fill_scale)
         rh = int(src_img.height * fill_scale)
-        base_frame = src_img.resize((rw, rh), Image.Resampling.LANCZOS)
+        base_16_9 = src_img.resize((rw, rh), Image.Resampling.LANCZOS)
         cx_crop = (rw - card_w) // 2
         cy_crop = (rh - center_h) // 2
-        base_frame = base_frame.crop((cx_crop, cy_crop, cx_crop + card_w, cy_crop + center_h))
+        base_16_9 = base_16_9.crop((cx_crop, cy_crop, cx_crop + card_w, cy_crop + center_h))
 
-        # Высота верхнего и нижнего обрезков
-        strip_h = (target_h - center_h - gap * 2) // 2
-        top_y = 0
-        center_y = strip_h + gap
-        bottom_y = center_y + center_h + gap
+        # Скруглённая светлая карточка для центра
+        center_card = add_rounded_corners(base_16_9.convert("RGBA"), rad=radius)
 
-        # 3. ВЕРХНИЙ ОБРЕЗОК (нижняя часть кадра с тёмной кино-вуалью)
-        top_crop = base_frame.crop((0, center_h - strip_h, card_w, center_h))
-        top_crop = ImageEnhance.Brightness(top_crop).enhance(0.42).convert("RGBA")
-        top_card = add_rounded_corners(top_crop, rad=radius)
-        canvas.alpha_composite(top_card, (card_x, top_y))
+        # Скруглённая затемнённая копия той же 16:9 карточки для верхнего и нижнего обрезков
+        dark_16_9 = ImageEnhance.Brightness(base_16_9).enhance(0.42).convert("RGBA")
+        dark_card = add_rounded_corners(dark_16_9, rad=radius)
 
-        # 4. ЦЕНТРАЛЬНЫЙ ЦЕЛЫЙ КАДР (чистый, яркий, с мягкой тенью)
-        center_card = add_rounded_corners(base_frame.convert("RGBA"), rad=radius)
+        # Координаты по вертикали:
+        # Центр стоит ровно посередине холста, а верхний и нижний кадры 16:9 уходят за края экрана
+        center_y = (target_h - center_h) // 2       # 392 px
+        top_card_y = center_y - gap - center_h      # -199 px (верх уходит за границу, видны нижние скругления)
+        bottom_card_y = center_y + center_h + gap   # 983 px (низ уходит за границу, видны верхние скругления)
+
+        # Накладываем верхний обрезок (Pillow сам обрежет всё, что выше y=0)
+        canvas.alpha_composite(dark_card, (card_x, top_card_y))
+
+        # Накладываем мягкую тень и центральный кадр 16:9
         shadow_pad = 36
         shadow = Image.new("RGBA", (card_w + shadow_pad * 2, center_h + shadow_pad * 2), (0, 0, 0, 0))
         s_draw = ImageDraw.Draw(shadow)
@@ -493,43 +496,41 @@ def build_instagram_card_and_upload(image_url, cat_name):
         canvas.alpha_composite(shadow, (card_x - shadow_pad, center_y - shadow_pad))
         canvas.alpha_composite(center_card, (card_x, center_y))
 
-        # 5. НИЖНИЙ ОБРЕЗОК (верхняя часть кадра с тёмной кино-вуалью)
-        bottom_crop = base_frame.crop((0, 0, card_w, strip_h))
-        bottom_crop = ImageEnhance.Brightness(bottom_crop).enhance(0.42).convert("RGBA")
-        bottom_card = add_rounded_corners(bottom_crop, rad=radius)
-        canvas.alpha_composite(bottom_card, (card_x, bottom_y))
+        # Накладываем нижний обрезок (Pillow сам обрежет всё, что ниже y=1350)
+        canvas.alpha_composite(dark_card, (card_x, bottom_card_y))
 
-        # 6. ТИПОГРАФИКА: Montserrat Regular без засечек
+        # 3. ТИПОГРАФИКА: Montserrat Regular без засечек
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # Верхний обрезок: FILMEKS в цвете Pantone 2027 Aqua Splash (#7CCBD4) по правому краю с отступом
+        # Видимая высота верхней и нижней полос
+        visible_strip_h = center_y - gap  # 366 px
+
+        # Верхний обрезок: FILMEKS в Pantone 2027 Aqua Splash (#7CCBD4) по правому краю
         brand_text = "FILMEKS"
-        brand_tracking = 14
-        brand_font = load_montserrat_regular(50)
-        tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=brand_tracking)
-        right_padding = 44
-        bx = card_x + card_w - tw_top - right_padding
-        by = top_y + (strip_h - th_top) // 2 - 4
+        brand_font = load_montserrat_regular(BRAND_FONT_SIZE)
+        tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=BRAND_TRACKING)
+        bx = card_x + card_w - tw_top - BRAND_RIGHT_PADDING
+        by = (visible_strip_h - th_top) // 2 - 4
         draw_tracked_text(
             draw,
             (bx, by),
             brand_text,
             font=brand_font,
             fill=PANTONE_2027_AQUA,
-            tracking=brand_tracking,
+            tracking=BRAND_TRACKING,
             shadow=True
         )
 
         # Нижний обрезок: название рубрики чисто белым цветом (#FFFFFF)
         raw_cat = cat_name.strip()
         cat_label = raw_cat[0].upper() + raw_cat[1:] if raw_cat else ""
-        cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=46, min_size=28)
+        cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=44, min_size=28)
         bbox_bot = draw.textbbox((0, 0), cat_label, font=cat_font)
         tw_bot = bbox_bot[2] - bbox_bot[0]
         th_bot = bbox_bot[3] - bbox_bot[1]
         cx = (target_w - tw_bot) // 2
-        cy = bottom_y + (strip_h - th_bot) // 2 - 4
+        cy = bottom_card_y + (visible_strip_h - th_bot) // 2 - 4
 
         draw.text((cx + 2, cy + 3), cat_label, font=cat_font, fill=(0, 0, 0, 175))
         draw.text((cx, cy), cat_label, font=cat_font, fill=PURE_WHITE)
@@ -537,7 +538,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         final_img = Image.alpha_composite(canvas, overlay).convert("RGB")
         final_img.save(IG_COVER_FILE, "JPEG", quality=94)
 
-        # 7. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
+        # 4. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
         with open(IG_COVER_FILE, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
@@ -553,7 +554,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
             sha = get_res.json().get("sha")
 
         put_payload = {
-            "message": "Update Instagram triple card cover",
+            "message": "Update Instagram triple 16:9 card cover",
             "content": b64_content,
             "branch": "main"
         }
@@ -564,7 +565,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         if put_res.ok:
             time.sleep(3)
             raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + IG_COVER_FILE + f"?v={int(time.time())}"
-            print(f"Тройная карточка для Instagram загружена: {raw_url}", flush=True)
+            print(f"Тройная карточка 16:9 для Instagram загружена: {raw_url}", flush=True)
             return raw_url
 
         print(f"Не удалось загрузить обложку в GitHub ({put_res.status_code}), используем оригинал.", flush=True)
@@ -797,6 +798,7 @@ def generate_meta_post(title, url, text, paragraphs, cat_name, saved_posts, wp_t
 def publish_to_facebook(message, image_url):
     if image_url:
         fb_photo_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
+        # Способ 1: пробуем передать по прямой ссылке
         res = requests.post(
             fb_photo_url,
             data={
@@ -809,7 +811,30 @@ def publish_to_facebook(message, image_url):
         if res.ok:
             print("Успешно опубликовано в Facebook с обложкой.", flush=True)
             return
-        print(f"Не удалось отправить фото в Facebook ({res.status_code}), пробуем текстом.", flush=True)
+
+        # Способ 2: скачиваем картинку сами, конвертируем в JPEG (на случай .webp или защиты сайта) и грузим файлом
+        try:
+            img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
+            if img_resp.ok:
+                img = Image.open(BytesIO(img_resp.content)).convert("RGB")
+                buf = BytesIO()
+                img.save(buf, format="JPEG", quality=92)
+                buf.seek(0)
+                res_file = requests.post(
+                    fb_photo_url,
+                    data={
+                        "caption": message,
+                        "access_token": META_ACCESS_TOKEN
+                    },
+                    files={"source": ("fb_cover.jpg", buf, "image/jpeg")},
+                    timeout=30
+                )
+                if res_file.ok:
+                    print("Успешно опубликовано в Facebook с обложкой (загрузка файлом).", flush=True)
+                    return
+                print(f"Facebook ответ при загрузке файлом ({res_file.status_code}): {res_file.text[:200]}", flush=True)
+        except Exception as e:
+            print(f"Ошибка конвертации фото для Facebook: {e}", flush=True)
 
     fb_feed_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
     res_feed = requests.post(
@@ -822,7 +847,7 @@ def publish_to_facebook(message, image_url):
     )
     if not res_feed.ok:
         raise RuntimeError(f"Ошибка публикации в Facebook ({res_feed.status_code}): {res_feed.text}")
-    print("Успешно опубликовано в Facebook.", flush=True)
+    print("Успешно опубликовано в Facebook (текст).", flush=True)
 
 def publish_to_instagram(caption, image_url):
     if not image_url:
