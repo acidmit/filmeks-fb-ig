@@ -25,6 +25,7 @@ FB_PAGE_ID = os.environ["FB_PAGE_ID"].strip()
 IG_USER_ID = os.environ["IG_USER_ID"].strip()
 META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"].strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+PINTEREST_ACCESS_TOKEN = os.environ.get("PINTEREST_ACCESS_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "").strip()
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 
@@ -32,6 +33,8 @@ GRAPH_BASE = "https://graph." + "facebook.com"
 TG_WEB_BASE = "https://t." + "me/s/" + SOURCE_CHANNEL
 GEMINI_API_HOST = "https://generativelanguage." + "googleapis.com"
 AI_GATEWAY_URL = "https://text." + "pollinations.ai/"
+PINTEREST_PROD_BASE = "https://api." + "pinterest.com"
+PINTEREST_SANDBOX_BASE = "https://api-sandbox." + "pinterest.com"
 FONT_DOWNLOAD_URL = "https://raw." + "githubusercontent.com"
 
 HEADERS = {
@@ -353,7 +356,6 @@ def add_rounded_corners(im, rad):
     return im
 
 def load_montserrat_regular(size):
-    """Загружает бесплатный Montserrat Regular без засечек (скачивает при первом запуске)."""
     if not os.path.exists(FONT_FILE):
         try:
             r = requests.get(FONT_DOWNLOAD_URL, timeout=15)
@@ -383,7 +385,7 @@ def load_montserrat_regular(size):
             return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
-def draw_tracked_text(draw, pos, text, font, fill, tracking=14, shadow=True):
+def draw_tracked_text(draw, pos, text, font, fill, tracking=8, shadow=True):
     x, y = pos
     for ch in text:
         if shadow:
@@ -393,7 +395,7 @@ def draw_tracked_text(draw, pos, text, font, fill, tracking=14, shadow=True):
         ch_w = bbox[2] - bbox[0]
         x += ch_w + tracking
 
-def get_tracked_text_size(draw, text, font, tracking=14):
+def get_tracked_text_size(draw, text, font, tracking=8):
     total_w = 0
     max_h = 0
     for i, ch in enumerate(text):
@@ -402,7 +404,7 @@ def get_tracked_text_size(draw, text, font, tracking=14):
         max_h = max(max_h, bbox[3] - bbox[1])
     return total_w, max_h
 
-def fit_sans_font(draw, text, max_width, start_size=46, min_size=28):
+def fit_sans_font(draw, text, max_width, start_size=44, min_size=28):
     for size in range(start_size, min_size - 2, -2):
         font = load_montserrat_regular(size)
         bbox = draw.textbbox((0, 0), text, font=font)
@@ -411,20 +413,12 @@ def fit_sans_font(draw, text, max_width, start_size=46, min_size=28):
     return load_montserrat_regular(min_size)
 
 def build_instagram_card_and_upload(image_url, cat_name):
-    """
-    Тройная журнальная карточка 1080x1350 (4:5) из единого скруглённого кадра 16:9:
-    - Верхний кадр уходит за верхний край холста (скруглены только его нижние углы)
-    - Центральный кадр 16:9 целиком со скруглёнными углами
-    - Нижний кадр уходит за нижний край холста (скруглены только его верхние углы)
-    """
     if not image_url or not GITHUB_REPOSITORY or not GITHUB_TOKEN:
         return image_url
 
-    # === НАСТРОЙКИ ТИПОГРАФИКИ НАЗВАНИЯ САЙТА (можно менять под свой вкус) ===
-    BRAND_FONT_SIZE = 32      # Размер шрифта FILMEKS (меньше = компактнее)
-    BRAND_TRACKING = 6        # Расстояние между буквами (меньше = плотнее)
-    BRAND_RIGHT_PADDING = 44  # Отступ от правого края карточки
-    # =========================================================================
+    BRAND_FONT_SIZE = 38
+    BRAND_TRACKING = 8
+    BRAND_RIGHT_PADDING = 44
 
     try:
         img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
@@ -434,7 +428,6 @@ def build_instagram_card_and_upload(image_url, cat_name):
         src_img = Image.open(BytesIO(img_resp.content)).convert("RGB")
         target_w, target_h = 1080, 1350
 
-        # 1. Глубокий тёмный фон из самого кадра
         src_ratio = src_img.width / src_img.height
         target_ratio = target_w / target_h
         if src_ratio > target_ratio:
@@ -452,9 +445,8 @@ def build_instagram_card_and_upload(image_url, cat_name):
         canvas = canvas.filter(ImageFilter.GaussianBlur(radius=48))
         canvas = ImageEnhance.Brightness(canvas).enhance(0.18).convert("RGBA")
 
-        # 2. Шаг 1: делаем базовую карточку строго 16:9 со скруглёнными углами
         card_w = 1004
-        center_h = int(card_w * 9 / 16)  # 565 px (строго 16:9)
+        center_h = int(card_w * 9 / 16)
         card_x = (target_w - card_w) // 2
         gap = 26
         radius = 28
@@ -467,23 +459,16 @@ def build_instagram_card_and_upload(image_url, cat_name):
         cy_crop = (rh - center_h) // 2
         base_16_9 = base_16_9.crop((cx_crop, cy_crop, cx_crop + card_w, cy_crop + center_h))
 
-        # Скруглённая светлая карточка для центра
         center_card = add_rounded_corners(base_16_9.convert("RGBA"), rad=radius)
-
-        # Скруглённая затемнённая копия той же 16:9 карточки для верхнего и нижнего обрезков
         dark_16_9 = ImageEnhance.Brightness(base_16_9).enhance(0.42).convert("RGBA")
         dark_card = add_rounded_corners(dark_16_9, rad=radius)
 
-        # Координаты по вертикали:
-        # Центр стоит ровно посередине холста, а верхний и нижний кадры 16:9 уходят за края экрана
-        center_y = (target_h - center_h) // 2       # 392 px
-        top_card_y = center_y - gap - center_h      # -199 px (верх уходит за границу, видны нижние скругления)
-        bottom_card_y = center_y + center_h + gap   # 983 px (низ уходит за границу, видны верхние скругления)
+        center_y = (target_h - center_h) // 2
+        top_card_y = center_y - gap - center_h
+        bottom_card_y = center_y + center_h + gap
 
-        # Накладываем верхний обрезок (Pillow сам обрежет всё, что выше y=0)
         canvas.alpha_composite(dark_card, (card_x, top_card_y))
 
-        # Накладываем мягкую тень и центральный кадр 16:9
         shadow_pad = 36
         shadow = Image.new("RGBA", (card_w + shadow_pad * 2, center_h + shadow_pad * 2), (0, 0, 0, 0))
         s_draw = ImageDraw.Draw(shadow)
@@ -496,17 +481,13 @@ def build_instagram_card_and_upload(image_url, cat_name):
         canvas.alpha_composite(shadow, (card_x - shadow_pad, center_y - shadow_pad))
         canvas.alpha_composite(center_card, (card_x, center_y))
 
-        # Накладываем нижний обрезок (Pillow сам обрежет всё, что ниже y=1350)
         canvas.alpha_composite(dark_card, (card_x, bottom_card_y))
 
-        # 3. ТИПОГРАФИКА: Montserrat Regular без засечек
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        # Видимая высота верхней и нижней полос
-        visible_strip_h = center_y - gap  # 366 px
+        visible_strip_h = center_y - gap
 
-        # Верхний обрезок: FILMEKS в Pantone 2027 Aqua Splash (#7CCBD4) по правому краю
         brand_text = "FILMEKS"
         brand_font = load_montserrat_regular(BRAND_FONT_SIZE)
         tw_top, th_top = get_tracked_text_size(draw, brand_text, brand_font, tracking=BRAND_TRACKING)
@@ -522,7 +503,6 @@ def build_instagram_card_and_upload(image_url, cat_name):
             shadow=True
         )
 
-        # Нижний обрезок: название рубрики чисто белым цветом (#FFFFFF)
         raw_cat = cat_name.strip()
         cat_label = raw_cat[0].upper() + raw_cat[1:] if raw_cat else ""
         cat_font = fit_sans_font(draw, cat_label, max_width=920, start_size=44, min_size=28)
@@ -538,7 +518,6 @@ def build_instagram_card_and_upload(image_url, cat_name):
         final_img = Image.alpha_composite(canvas, overlay).convert("RGB")
         final_img.save(IG_COVER_FILE, "JPEG", quality=94)
 
-        # 4. Загружаем/обновляем ig_cover.jpg в репозитории через GitHub Contents API
         with open(IG_COVER_FILE, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
@@ -554,7 +533,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
             sha = get_res.json().get("sha")
 
         put_payload = {
-            "message": "Update Instagram triple 16:9 card cover",
+            "message": "Update Instagram & Pinterest triple 16:9 card cover",
             "content": b64_content,
             "branch": "main"
         }
@@ -565,13 +544,13 @@ def build_instagram_card_and_upload(image_url, cat_name):
         if put_res.ok:
             time.sleep(3)
             raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + IG_COVER_FILE + f"?v={int(time.time())}"
-            print(f"Тройная карточка 16:9 для Instagram загружена: {raw_url}", flush=True)
+            print(f"Тройная карточка 16:9 загружена: {raw_url}", flush=True)
             return raw_url
 
         print(f"Не удалось загрузить обложку в GitHub ({put_res.status_code}), используем оригинал.", flush=True)
         return image_url
     except Exception as e:
-        print(f"Ошибка генерации карточки Instagram ({e}), используем оригинал.", flush=True)
+        print(f"Ошибка генерации карточки ({e}), используем оригинал.", flush=True)
         return image_url
 
 def strip_html_and_links(text):
@@ -795,10 +774,23 @@ def generate_meta_post(title, url, text, paragraphs, cat_name, saved_posts, wp_t
     base_post = strip_html_and_links(f"🎬 {title}\n\n{excerpt}")
     return build_hashtags_line(base_post, cat_name, wp_tags, title)
 
+def prepare_fb_jpeg(raw_bytes, max_side=1600, max_bytes=1_500_000):
+    img = Image.open(BytesIO(raw_bytes)).convert("RGB")
+    if max(img.width, img.height) > max_side:
+        img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+
+    for q in (90, 84, 78, 72):
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=q, optimize=True)
+        if buf.tell() <= max_bytes or q == 72:
+            buf.seek(0)
+            return buf
+    buf.seek(0)
+    return buf
+
 def publish_to_facebook(message, image_url):
     if image_url:
         fb_photo_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/photos"
-        # Способ 1: пробуем передать по прямой ссылке
         res = requests.post(
             fb_photo_url,
             data={
@@ -812,14 +804,10 @@ def publish_to_facebook(message, image_url):
             print("Успешно опубликовано в Facebook с обложкой.", flush=True)
             return
 
-        # Способ 2: скачиваем картинку сами, конвертируем в JPEG (на случай .webp или защиты сайта) и грузим файлом
         try:
             img_resp = requests.get(image_url, headers=HEADERS, timeout=20)
             if img_resp.ok:
-                img = Image.open(BytesIO(img_resp.content)).convert("RGB")
-                buf = BytesIO()
-                img.save(buf, format="JPEG", quality=92)
-                buf.seek(0)
+                buf = prepare_fb_jpeg(img_resp.content)
                 res_file = requests.post(
                     fb_photo_url,
                     data={
@@ -834,7 +822,7 @@ def publish_to_facebook(message, image_url):
                     return
                 print(f"Facebook ответ при загрузке файлом ({res_file.status_code}): {res_file.text[:200]}", flush=True)
         except Exception as e:
-            print(f"Ошибка конвертации фото для Facebook: {e}", flush=True)
+            print(f"Ошибка подготовки фото для Facebook: {e}", flush=True)
 
     fb_feed_url = f"{GRAPH_BASE}/{FB_PAGE_ID}/feed"
     res_feed = requests.post(
@@ -895,6 +883,103 @@ def publish_to_instagram(caption, image_url):
     if not pub_res.ok:
         raise RuntimeError(f"Ошибка публикации в Instagram ({pub_res.status_code}): {pub_res.text}")
     print("Успешно опубликовано в Instagram.", flush=True)
+
+def resolve_pinterest_api_base():
+    """Проверяет, активен ли боевой API Pinterest или приложение ещё в режиме Sandbox."""
+    headers = {"Authorization": f"Bearer {PINTEREST_ACCESS_TOKEN}"}
+    for base in (PINTEREST_PROD_BASE, PINTEREST_SANDBOX_BASE):
+        try:
+            r = requests.get(f"{base}/user_account", headers=headers, timeout=12)
+            if r.ok:
+                return base
+        except Exception:
+            pass
+    return PINTEREST_SANDBOX_BASE
+
+def get_or_create_pinterest_board(api_base, board_name):
+    headers = {
+        "Authorization": f"Bearer {PINTEREST_ACCESS_TOKEN}",
+        "Content-Type": "application/json"
+    }
+    try:
+        res = requests.get(f"{api_base}/boards", headers=headers, timeout=15)
+        if res.ok:
+            for item in res.json().get("items", []):
+                if item.get("name", "").strip().lower() == board_name.strip().lower():
+                    return item["id"]
+
+        create_res = requests.post(
+            f"{api_base}/boards",
+            headers=headers,
+            json={
+                "name": board_name[:50],
+                "description": f"{board_name} — разборы фильмов, истории создания, режиссёры и киноаналитика на Filmeks.ru.",
+                "privacy": "PUBLIC"
+            },
+            timeout=15
+        )
+        if create_res.ok:
+            return create_res.json().get("id")
+        print(f"Pinterest создание доски ({create_res.status_code}): {create_res.text[:200]}", flush=True)
+    except Exception as e:
+        print(f"Ошибка при работе с досками Pinterest: {e}", flush=True)
+    return None
+
+def build_pinterest_seo_fields(title, post_text, cat_name, wp_tags):
+    lines = [l.strip() for l in post_text.splitlines() if l.strip()]
+    if lines and lines[-1].startswith("#"):
+        lines = lines[:-1]
+    if len(lines) > 1:
+        lines = lines[1:]
+
+    clean_body = re.sub(r"#\w+", "", "\n\n".join(lines)).strip()
+    keywords = [t.lstrip("#").replace("_", " ") for t in wp_tags[:3]]
+    kw_tail = f" Темы: {cat_name.lower()}, {', '.join(keywords)}." if keywords else f" Рубрика: {cat_name}."
+
+    max_body = 485 - len(kw_tail)
+    description = cut_to_complete_sentences(clean_body, max_body) + kw_tail
+    alt_text = f"{title}. Киноразбор из рубрики «{cat_name}» на сайте Filmeks."[:450]
+    return description[:500], alt_text
+
+def publish_to_pinterest(title, post_text, article_url, image_url, cat_name, wp_tags):
+    if not (PINTEREST_ACCESS_TOKEN and image_url):
+        return
+
+    api_base = resolve_pinterest_api_base()
+    board_id = get_or_create_pinterest_board(api_base, cat_name or "Разборы фильмов — Filmeks")
+    if not board_id:
+        return
+
+    description, alt_text = build_pinterest_seo_fields(title, post_text, cat_name, wp_tags)
+    payload = {
+        "board_id": board_id,
+        "title": title[:100],
+        "description": description,
+        "alt_text": alt_text,
+        "link": article_url,
+        "media_source": {
+            "source_type": "image_url",
+            "url": image_url
+        }
+    }
+
+    try:
+        res = requests.post(
+            f"{api_base}/pins",
+            headers={
+                "Authorization": f"Bearer {PINTEREST_ACCESS_TOKEN}",
+                "Content-Type": "application/json"
+            },
+            json=payload,
+            timeout=25
+        )
+        mode_label = "боевой ленте" if api_base == PINTEREST_PROD_BASE else "песочнице Sandbox"
+        if res.ok:
+            print(f"Успешно опубликовано в Pinterest ({mode_label}) на доску [{cat_name}].", flush=True)
+        else:
+            print(f"Ошибка Pinterest ({res.status_code}): {res.text[:250]}", flush=True)
+    except Exception as e:
+        print(f"Сбой при отправке в Pinterest: {e}", flush=True)
 
 def is_already_on_fb(title, fb_posted_titles):
     clean_t = re.sub(r"[^\w\s]", "", title.lower()).strip()
@@ -959,6 +1044,7 @@ def main():
 
     ig_image_url = build_instagram_card_and_upload(image_url, selected_cat)
     publish_to_instagram(post_text, ig_image_url)
+    publish_to_pinterest(article["title"], post_text, article["url"], ig_image_url, selected_cat, wp_tags)
 
     used_categories.append(selected_cat)
     posted_by_cat.setdefault(selected_cat, []).append(article["url"])
