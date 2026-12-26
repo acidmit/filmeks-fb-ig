@@ -1,29 +1,11 @@
 {
   "used_categories": [
-    "Авторское и экспериментальное кино",
-    "Актёры и актрисы",
-    "Визуальный язык кино",
-    "Вкус кино",
-    "География в кино",
-    "Жанры кино",
-    "История кинематографа",
-    "Кино и Знание",
-    "Кино и общество",
-    "КиноДайджест",
-    "Мемы из кино",
-    "Мотор",
-    "Подборки фильмов",
-    "Разборы фильмов",
-    "Режиссёры и их стиль",
-    "Саундтреки и музыка в кино",
-    "Спорт в кино",
-    "Сценаристы и сценарное мастерство",
-    "Технологии в кино",
-    "Фильм против книги"
+    "Авторское и экспериментальное кино"
   ],
   "posted_by_cat": {
     "Авторское и экспериментальное кино": [
-      "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda"
+      "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
+      "https://filmeks.ru/indie-experimental/pochemu-filmy-larsa-fon-triera-tak-silno-vozdejstvuyut-na-zritelya"
     ],
     "Актёры и актрисы": [
       "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej"
@@ -84,26 +66,27 @@
     ]
   },
   "global_posted": [
-    "https://filmeks.ru/podborki-filmov/10-filmov-kotorye-perevernut-vashe-vospriyatie-realnosti",
-    "https://filmeks.ru/film-tech/kak-nejroseti-i-cgi-menyayut-kinoindustriyu",
+    "https://filmeks.ru/kino-i-znanie/kak-kino-rasskazyvaet-o-nauke-ot-interstellara-do-marsianina",
+    "https://filmeks.ru/kino-i-obshhestvo/kino-kak-instrument-propagandy-ot-sssr-do-gollivuda",
     "https://filmeks.ru/vizualnyj-yazyk-kino/kak-postroenie-kadra-vliyaet-na-vospriyatie-filma",
-    "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
+    "https://filmeks.ru/movie-memes/pochemu-tak-seryozno-kak-dzhoker-hita-ledzhera-stal-memom",
+    "https://filmeks.ru/istoriya-kinematografa/kak-kino-evolyutsionirovalo-ot-nemogo-k-zvukovomu",
+    "https://filmeks.ru/razbory-filmov/chto-na-samom-dele-proizoshlo-v-nachale-kristofera-nolana",
     "https://filmeks.ru/zhanry-kino/kak-menyalsya-zhanr-nauchnoj-fantastiki",
+    "https://filmeks.ru/motor/kino-i-skorost-zachem-geroyam-mashiny-kotorye-edut-bystree-syuzheta",
+    "https://filmeks.ru/podborki-filmov/10-filmov-kotorye-perevernut-vashe-vospriyatie-realnosti",
+    "https://filmeks.ru/sport/kogda-proigrysh-pobeda-kak-sport-v-kino-rasskazyvaet-o-chelovecheskoj-stojkosti",
+    "https://filmeks.ru/aktyory-i-aktrisy/kak-deniel-dej-lyuis-prevrashhaetsya-v-svoih-personazhej",
+    "https://filmeks.ru/locations/gde-zhivyot-sherlok-london-glazami-gaya-richi-bbc-i-artura-konan-dojla",
+    "https://filmeks.ru/film-tech/kak-nejroseti-i-cgi-menyayut-kinoindustriyu",
+    "https://filmeks.ru/kinodigest/dajdzhest-luchshie-komedii-i-ih-vliyanie-na-kino",
+    "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera",
+    "https://filmeks.ru/film-vs-book/kakie-ekranizatsii-okazalis-luchshe-originala",
     "https://filmeks.ru/screenwriting/kak-pisat-stsenarii-kotorye-tseplyayut-zritelya-s-pervoj-stseny",
     "https://filmeks.ru/rezhissyory-i-ih-stil/chto-delaet-stil-uesa-andersona-takim-uznavaemym",
-    "https://filmeks.ru/kinodigest/dajdzhest-luchshie-komedii-i-ih-vliyanie-na-kino",
+    "https://filmeks.ru/indie-experimental/pochemu-filmy-larsa-fon-triera-tak-silno-vozdejstvuyut-na-zritelya",
     "https://filmeks.ru/soundtracks/kak-muzyka-menyaet-vospriyatie-stseny-v-kino",
-    "https://filmeks.ru/kino-i-znanie/kak-kino-rasskazyvaet-o-nauke-ot-interstellara-do-marsianina",
-    "https://filmeks.ru/film-vs-book/kakie-ekranizatsii-okazalis-luchshe-originala",
-    "https://filmeks.ru/sport/kogda-proigrysh-pobeda-kak-sport-v-kino-rasskazyvaet-o-chelovecheskoj-stojkosti",
-    "https://filmeks.ru/movie-memes/pochemu-tak-seryozno-kak-dzhoker-hita-ledzhera-stal-memom",
-    "https://filmeks.ru/kino-i-obshhestvo/kino-kak-instrument-propagandy-ot-sssr-do-gollivuda",
-    "https://filmeks.ru/food/pirshestvo-kadra-kak-rezhissyory-ispolzuyut-edu-dlya-raskrytiya-haraktera",
-    "https://filmeks.ru/razbory-filmov/chto-na-samom-dele-proizoshlo-v-nachale-kristofera-nolana",
-    "https://filmeks.ru/locations/gde-zhivyot-sherlok-london-glazami-gaya-richi-bbc-i-artura-konan-dojla",
-    "https://filmeks.ru/motor/kino-i-skorost-zachem-geroyam-mashiny-kotorye-edut-bystree-syuzheta",
-    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda",
-    "https://filmeks.ru/istoriya-kinematografa/kak-kino-evolyutsionirovalo-ot-nemogo-k-zvukovomu"
+    "https://filmeks.ru/indie-experimental/chto-takoe-avtorskoe-kino-i-chem-ono-otlichaetsya-ot-gollivuda"
   ],
   "saved_posts": {
     "https://filmeks.ru/movie-memes/ya-tvoj-otets-kak-odna-fraza-iz-zvyozdnyh-vojn-stala-kulturnym-fenomenom": "🎬 «Я твой отец» – как одна фраза из «Звёздных войн» стала культурным феноменом\n\nПочему этот момент стал одним из самых известных в истории кино?\n\n#filmeks #мемы_из_кино #дарт_вейдер #звёздные_войны #интернет_мемы",
