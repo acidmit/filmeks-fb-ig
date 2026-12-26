@@ -420,7 +420,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
     BRAND_FONT_SIZE = 32      # Размер шрифта названия сайта FILMEKS
     BRAND_TRACKING = 6        # Расстояние между буквами в FILMEKS
     BRAND_RIGHT_PADDING = 44  # Отступ названия сайта от правого края карточки
-    CAT_FONT_SIZE = 38        # Желаемый размер шрифта рубрики снизу
+    CAT_FONT_SIZE = 46        # Желаемый размер шрифта рубрики снизу
     # ============================================================
 
     try:
