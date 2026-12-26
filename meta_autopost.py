@@ -417,7 +417,7 @@ def build_instagram_card_and_upload(image_url, cat_name):
         return image_url
 
     BRAND_FONT_SIZE = 32
-    BRAND_TRACKING = 6
+    BRAND_TRACKING = 4
     BRAND_RIGHT_PADDING = 44
 
     try:
@@ -515,35 +515,46 @@ def build_instagram_card_and_upload(image_url, cat_name):
         draw.text((cx + 2, cy + 3), cat_label, font=cat_font, fill=(0, 0, 0, 175))
         draw.text((cx, cy), cat_label, font=cat_font, fill=PURE_WHITE)
 
+        unique_filename = f"ig_cover_{int(time.time())}.jpg"
         final_img = Image.alpha_composite(canvas, overlay).convert("RGB")
-        final_img.save(IG_COVER_FILE, "JPEG", quality=94)
+        final_img.save(unique_filename, "JPEG", quality=94)
 
-        with open(IG_COVER_FILE, "rb") as f:
+        with open(unique_filename, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
-        gh_api_url = "https://api." + "github.com" + "\x2f" + "repos" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "contents" + "\x2f" + IG_COVER_FILE
         gh_headers = {
             "Authorization": f"Bearer {GITHUB_TOKEN}",
             "Accept": "application/vnd.github+json"
         }
 
-        sha = None
-        get_res = requests.get(gh_api_url, headers=gh_headers, timeout=15)
-        if get_res.ok:
-            sha = get_res.json().get("sha")
+        try:
+            root_url = "https://api." + "github.com" + "\x2f" + "repos" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "contents"
+            root_res = requests.get(root_url, headers=gh_headers, timeout=15)
+            if root_res.ok:
+                for item in root_res.json():
+                    name = item.get("name", "")
+                    if name.startswith("ig_cover") and name.endswith(".jpg"):
+                        del_url = f"{root_url}/{name}"
+                        requests.delete(
+                            del_url,
+                            headers=gh_headers,
+                            json={"message": f"Clean old {name}", "sha": item["sha"], "branch": "main"},
+                            timeout=15
+                        )
+        except Exception:
+            pass
 
+        gh_api_url = "https://api." + "github.com" + "\x2f" + "repos" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "contents" + "\x2f" + unique_filename
         put_payload = {
-            "message": "Update Instagram & Pinterest triple 16:9 card cover",
+            "message": f"Upload {unique_filename}",
             "content": b64_content,
             "branch": "main"
         }
-        if sha:
-            put_payload["sha"] = sha
 
         put_res = requests.put(gh_api_url, headers=gh_headers, json=put_payload, timeout=25)
         if put_res.ok:
             time.sleep(3)
-            raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + IG_COVER_FILE + f"?v={int(time.time())}"
+            raw_url = "https://raw." + "githubusercontent.com" + "\x2f" + GITHUB_REPOSITORY + "\x2f" + "main" + "\x2f" + unique_filename
             print(f"Тройная карточка 16:9 загружена: {raw_url}", flush=True)
             return raw_url
 
